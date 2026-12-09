@@ -167,29 +167,40 @@ func TestMissingNativeExecReturnsError(t *testing.T) {
 	}
 }
 
-func TestUnsupportedAdapterNeverStartsNativeAuthentication(t *testing.T) {
+func TestAgyAuthenticationUsesPrivateRoot(t *testing.T) {
 	p, _ := adapterFor("agy")
-	marker := filepath.Join(t.TempDir(), "invoked")
+	home := t.TempDir()
+	root := filepath.Join(home, ".ais", "profiles", strings.Repeat("c", 32))
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
 	native := filepath.Join(t.TempDir(), "agy")
-	put(t, native, "#!/bin/sh\ntouch \"$AIS_TEST_MARKER\"\nif [ \"$1\" = --version ]; then echo 1.5.27; else echo '{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\"}'; fi\n")
+	script := `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+if [ "$1" = acp ] && [ "$2" = --login ]; then
+ case "$4" in --app-data-dir=../.ais/profiles/*) : ;; *) exit 90;; esac
+ test "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = 1 || exit 91
+ printf fixture > "$AIS_AGY_PROFILE_ROOT/antigravity-oauth-token"; chmod 600 "$AIS_AGY_PROFILE_ROOT/antigravity-oauth-token";exit 0
+fi
+case "$1" in --app_data_dir=../.ais/profiles/*) : ;; *) exit 92;; esac
+[ "$2" = models ] && [ -f "$AIS_AGY_PROFILE_ROOT/antigravity-oauth-token" ]
+`
+	put(t, native, script)
 	if err := os.Chmod(native, 0700); err != nil {
 		t.Fatal(err)
 	}
-	env := append(os.Environ(), "AIS_TEST_MARKER="+marker)
-	t.Setenv("AIS_TEST_MARKER", marker)
-	for _, action := range []string{"login", "status"} {
-		t.Run(action, func(t *testing.T) {
-			if action == "login" {
-				if err := p.authenticate(context.Background(), native, env, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
-					t.Fatal("unsupported login accepted")
-				}
-			} else if p.loggedIn(context.Background(), native, env) {
-				t.Error("unsupported OAuth status accepted")
-			}
-			if _, err := os.Stat(marker); !os.IsNotExist(err) {
-				t.Fatal("unsupported adapter executed native CLI")
-			}
-		})
+	env, err := p.environment([]string{"HOME=" + home, "PATH=/bin"}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.loggedIn(context.Background(), native, env) {
+		t.Fatal("empty root authenticated")
+	}
+	if err := p.authenticate(context.Background(), native, env, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if !p.loggedIn(context.Background(), native, env) {
+		t.Fatal("native private credential not recognized")
 	}
 }
 

@@ -6,11 +6,33 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Refuse known Claude config-sourced credentials before login and every managed
 // launch. Explicit native CLI flags remain native behavior, never rewritten.
 func (p adapter) checkSettings(root string) error {
+	if p.id == "agy" {
+		path := filepath.Join(root, "settings.json")
+		b, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if len(b) > 2<<20 {
+			return fmt.Errorf("antigravity settings too large: %s", path)
+		}
+		var settings any
+		if json.Unmarshal(b, &settings) != nil {
+			return fmt.Errorf("invalid Antigravity settings: %s", path)
+		}
+		if hasCredentialSetting(settings) {
+			return fmt.Errorf("antigravity settings in %s contain an authentication override; use native default or remove it", path)
+		}
+		return nil
+	}
 	if p.id != "claude" {
 		return nil
 	}
@@ -70,4 +92,27 @@ func (p adapter) checkSettings(root string) error {
 		}
 	}
 	return nil
+}
+func hasCredentialSetting(value any) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		for k, child := range v {
+			key := strings.ToLower(k)
+			for _, part := range []string{"auth", "token", "credential", "apikey", "api_key", "account"} {
+				if strings.Contains(key, part) {
+					return true
+				}
+			}
+			if hasCredentialSetting(child) {
+				return true
+			}
+		}
+	case []any:
+		for _, child := range v {
+			if hasCredentialSetting(child) {
+				return true
+			}
+		}
+	}
+	return false
 }

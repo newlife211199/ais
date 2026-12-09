@@ -39,14 +39,14 @@ func adapterFor(id string) (adapter, error) {
 	case "claude":
 		return adapter{id: id, envKey: "CLAUDE_CONFIG_DIR", loginArgs: []string{"auth", "login", "--claudeai"}, statusArgs: []string{"auth", "status"}, assets: append(common, "settings.json", "settings.local.json", "CLAUDE.md", "CLAUDE.local.md", "commands", "rules", "output-styles"), conflicts: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "ANTHROPIC_BASE_URL"}}, nil
 	case "agy":
-		return adapter{id: id}, nil
+		return adapter{id: id, envKey: "AIS_AGY_PROFILE_ROOT", loginArgs: []string{"acp", "--login"}, statusArgs: []string{"models"}, assets: []string{"settings.json", "keybindings.json"}, conflicts: []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_ENTERPRISE", "AGY_ADC_AUTH", "AGY_CDE_ENTERPRISE_AUTH", "AGY_CDE_SEAMLESS_AUTH", "AGY_ACCOUNT", "AGY_LLM_GATEWAY_API_KEY", "AGY_LLM_GATEWAY_CLIENT_KEY", "GEMINI_HOME", "ANTIGRAVITY_GEMINI_DIR", "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CREDENTIAL_SCOPE", "ANTIGRAVITY_CONFIG_REL_DIR"}}, nil
 	default:
 		return adapter{}, errors.New("unknown provider; use codex, claude or agy")
 	}
 }
 func (p adapter) supported() error {
-	if p.id == "agy" {
-		return errors.New("antigravity account switching is unavailable: agy 1.5.27 reused the default account in empty-root probes; ACP directory flags do not isolate native interactive agy. Run native agy normally. See docs/ANTIGRAVITY.md")
+	if p.id == "agy" && runtime.GOOS != "darwin" {
+		return errors.New("managed Antigravity profiles are verified only on macOS with agy 1.5.27")
 	}
 	return nil
 }
@@ -62,11 +62,54 @@ func (p adapter) environment(base []string, root string) ([]string, error) {
 				return nil, fmt.Errorf("%s overrides isolated account authentication; unset it before using AIS profiles", k)
 			}
 		}
-		if k != p.envKey {
+		if k != p.envKey && (p.id != "agy" || (k != "AGY_CLI_FORCE_FILE_TOKEN_STORAGE" && k != "AGY_CLI_DISABLE_AUTO_UPDATE")) {
 			out = append(out, v)
 		}
 	}
-	return append(out, p.envKey+"="+root), nil
+	out = append(out, p.envKey+"="+root)
+	if p.id == "agy" {
+		out = append(out, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1", "AGY_CLI_DISABLE_AUTO_UPDATE=true")
+	}
+	return out, nil
+}
+func (p adapter) nativeArgs(root string, env, args []string) ([]string, error) {
+	if p.id != "agy" {
+		return args, nil
+	}
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+		flag := strings.TrimLeft(arg, "-")
+		for _, key := range []string{"app_data_dir", "app-data-dir", "gemini_dir", "gemini-dir"} {
+			if flag == key || strings.HasPrefix(flag, key+"=") {
+				return nil, errors.New("native Antigravity directory override would bypass the selected AIS account")
+			}
+		}
+	}
+	home := envValue(env, "HOME")
+	if home == "" || !filepath.IsAbs(home) || !filepath.IsAbs(root) {
+		return nil, errors.New("antigravity account root requires absolute HOME and profile paths")
+	}
+	gemini := filepath.Join(home, ".gemini")
+	if info, err := os.Lstat(gemini); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return nil, errors.New("native Gemini base must be a real directory")
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	rel, err := filepath.Rel(gemini, root)
+	if err != nil {
+		return nil, err
+	}
+	if len(args) > 0 && args[0] == "acp" {
+		return append([]string{"acp", "--gemini-dir=" + filepath.Join(home, ".gemini"), "--app-data-dir=" + rel}, args[1:]...), nil
+	}
+	return append([]string{"--app_data_dir=" + rel}, args...), nil
 }
 func findNative(name, pathEnv, self string) (string, error) {
 	selfInfo, err := os.Stat(self)
@@ -112,6 +155,9 @@ func (p adapter) checkVersion(ctx context.Context, path string) error {
 	if _, e = fmt.Sscanf(text, "%d.%d.%d", &major, &minor, &patch); e != nil {
 		return errors.New("unrecognized native CLI version")
 	}
+	if p.id == "agy" && (major != 1 || minor != 5 || patch != 27) {
+		return errors.New("native agy version changed; AIS account isolation is verified only for 1.5.27")
+	}
 	if (p.id == "codex" && major == 0 && minor < 172) || (p.id == "claude" && (major < 2 || (major == 2 && (minor < 1 || (minor == 1 && patch < 334))))) {
 		return fmt.Errorf("native %s is older than the AIS verified baseline; update the official CLI", p.id)
 	}
@@ -126,7 +172,16 @@ func (p adapter) authenticate(ctx context.Context, path string, env []string, in
 	if err := p.checkVersion(ctx, path); err != nil {
 		return err
 	}
-	c := exec.CommandContext(ctx, path, p.loginArgs...)
+	loginArgs := p.loginArgs
+	if p.id == "agy" {
+		root := envValue(env, p.envKey)
+		args, err := p.nativeArgs(root, env, nil)
+		if err != nil {
+			return err
+		}
+		loginArgs = []string{"acp", "--login", "--gemini-dir=" + filepath.Join(envValue(env, "HOME"), ".gemini"), "--app-data-dir=" + strings.TrimPrefix(args[0], "--app_data_dir=")}
+	}
+	c := exec.CommandContext(ctx, path, loginArgs...)
 	c.Env = env
 	c.Stdin = in
 	c.Stdout = out
@@ -145,8 +200,26 @@ func (p adapter) loggedIn(ctx context.Context, path string, env []string) bool {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	c := exec.CommandContext(ctx, path, p.statusArgs...)
+	statusArgs := p.statusArgs
+	if p.id == "agy" {
+		if p.checkVersion(ctx, path) != nil {
+			return false
+		}
+		root := envValue(env, p.envKey)
+		if err := privatePath(filepath.Join(root, "antigravity-oauth-token"), false); err != nil {
+			return false
+		}
+		var err error
+		statusArgs, err = p.nativeArgs(root, env, statusArgs)
+		if err != nil {
+			return false
+		}
+	}
+	c := exec.CommandContext(ctx, path, statusArgs...)
 	c.Env = env
+	if p.id == "agy" {
+		return c.Run() == nil
+	}
 	if p.id == "codex" {
 		b, err := c.CombinedOutput()
 		return err == nil && strings.HasPrefix(strings.TrimSpace(string(b)), "Logged in using ChatGPT")

@@ -6,7 +6,7 @@ Architecture and constraints: [DESIGN.md](DESIGN.md).
 - [x] Storage: private directories, strict state schema, atomic replacement,
   kernel lock on Unix, validation. Tests first in internal/ais/store_test.go.
 - [x] Adapters: native executable resolution, configuration snapshots, isolated
-  environment, official login/status, safe unsupported agy. Tests first in
+  environment, official login/status, macOS agy native directory adapter. Tests first in
   internal/ais/provider_test.go.
 - [x] CLI: numbered menu, explicit provider/name forms, registry transactions,
   fresh roots for re-login, diagnostics, exec shims. Tests in app_test.go.
@@ -28,17 +28,21 @@ fixtures. Antigravity isolation and live refresh are explicit acceptance gates.
 - [ ] Two distinct live accounts per provider running concurrently.
 - [ ] Observe real native token refresh/expiry without credential tampering or billable model requests.
 - [x] Native Antigravity sign-in observed (existing Google AI Pro session; no inference request).
-- [ ] Demonstrate safe Antigravity credential/refresh isolation before enabling its adapter.
+- [x] Demonstrate empty-root native Antigravity directory isolation with correct flag.
+- [x] Validate AIS Antigravity OAuth and two distinct native identity fields.
+- [ ] Complete native interactive onboarding and observe refresh live.
 - [ ] Linux and Windows runtime/security acceptance on those operating systems.
 
 The current result is an RC, not completion of all original provider acceptance gates.
 
 ## Antigravity follow-up (2026-12-09)
 
-- [x] Research official ACP login and upstream file/keyring regression reports.
-- [x] Test six empty-root metadata variants and two native interactive launches.
-- [x] Record failure to isolate native interactive 1.5.27 without changing HOME.
-- [x] Add reproducible opt-in probe with secret-free structured output.
-- [x] Guard native auth/status boundary; fail doctor for unsupported saved profiles;
-      allow metadata-only unregister with credentials retained.
-- [ ] Enable multi-account adapter only after the gates in ANTIGRAVITY.md pass.
+- [x] Inspect existing agy2/agy3 launchers and distinguish `--app_data_dir`
+      from the invalid interactive `--app-data-dir` assumption.
+- [x] Native empty-root test: correct flag gives signed-out; existing launchers
+      use independent token files and file-storage logs.
+- [x] Implement adapter with official ACP login, native interactive exec,
+      private root, version and override guards.
+- [x] Add fixture tests and document remaining live gates.
+- [x] Complete Google OAuth for two AIS profiles; verify native status and identities.
+- [ ] Complete interactive onboarding and observe native refresh live.

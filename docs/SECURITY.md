@@ -39,11 +39,16 @@ Native status output is inspected in memory to identify the sign-in method.
   a mechanism for hiding secrets from the native client that needs them.
 - POSIX atomic rename handles process crashes. Power loss/filesystem guarantees
   depend on the filesystem. Do not place AIS_HOME on an untrusted/shared filesystem.
-- Removing an account from the menu is not revocation. Native logout is required
-  to remove its Keychain entry; deleting directories alone cannot do that.
+- Removing an account from the menu is not revocation. Codex/Claude Keychain
+  entries require native logout. Antigravity managed uses a private file; remove
+  that root only after sessions close. Do not assume its `/logout` leaves the
+  default shared Keychain untouched in file mode.
 - Distinct roots do not prevent a provider from revoking other sessions of the
   same upstream account. Live expiration/refresh requires separate observation.
-- Antigravity credential isolation is unverified; managed switching is blocked.
+- Antigravity uses the native `--app_data_dir` and forced file-token mode on
+  macOS agy 1.5.27. Empty-root isolation is observed; two AIS OAuth identities have been validated locally; interactive onboarding
+  and long-running native refresh have not yet been validated. Other platforms
+  and agy versions fail closed.
 
 Never attach state roots, auth.json, .credentials.json, `.claude.json`, API keys or
 OAuth callback URLs/codes to public bug reports. Report a minimal reproduction,

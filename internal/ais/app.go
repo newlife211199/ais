@@ -26,7 +26,7 @@ const help = `AIS — AI Switch
   ais doctor [--auth]        Offline diagnostics; optional native auth checks
   ais codex [name]           Select Codex account
   ais claude [name]          Select Claude account
-  ais agy [name]             Antigravity support diagnostics
+  ais agy [name]             Select an Antigravity account (macOS agy 1.5.27)
 
 Use the name 'default' to return a provider to its original configuration.
 Then continue using codex, claude or agy as usual (PATH integration required).
@@ -266,6 +266,9 @@ func (a *app) sourceRoot(p adapter) string {
 	if x := envValue(a.env, p.envKey); x != "" {
 		return x
 	}
+	if p.id == "agy" {
+		return filepath.Join(a.home, ".gemini", "antigravity-cli")
+	}
 	return filepath.Join(a.home, "."+p.id)
 }
 func (a *app) remove(ctx context.Context, provider, name string) error {
@@ -361,7 +364,7 @@ func (a *app) selectMenu(ctx context.Context, provider string) error {
 	if len(choices) == 0 {
 		return errors.New("no profiles; run ais add")
 	}
-	providers := []string{"codex", "claude"}
+	providers := []string{"codex", "claude", "agy"}
 	if provider != "" {
 		providers = []string{provider}
 	}

@@ -1,102 +1,71 @@
-# Antigravity: kết quả kiểm chứng cách ly — 2026-12-09
+# Antigravity trên AIS — 2026-12-09
 
-**Chưa thể bật chuyển nhiều tài khoản an toàn cho lệnh `agy` nguyên bản.**
-Đã kiểm tra trực tiếp `agy 1.5.27` trên macOS ARM64. CLI tương tác nhận tài khoản
-mặc định dù được truyền thư mục riêng rỗng. Đây là lỗi của giả thuyết cách ly đang
-thử, không phải bằng chứng rằng mọi phiên bản Antigravity đều không thể cách ly.
+Người dùng đã chỉ ra ba launcher `agy`, `agy2`, `agy3` đang chạy trên máy.
+`agy2` và `agy3` là script nhỏ gọi cùng binary chính thức với
+`--app_data_dir=antigravity-cli-2` hoặc `-3` và đặt
+`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. AIS trước đây thử sai cờ
+`--app-data-dir` ở CLI tương tác và chỉ thử biến thư mục; kết luận chặn toàn bộ
+Antigravity từ các phép thử đó là quá rộng.
 
-## Các phép thử thực tế
+## Bằng chứng mới
 
-Giữ nguyên HOME, cwd và executable chính thức. Không dùng API key, không gửi prompt,
-không gọi quota API, không đọc/xuất Keychain secret, không logout hoặc đăng nhập tài
-khoản thứ hai. Lệnh metadata `agy models` có thể liên hệ Google và để native refresh
-credential hiện có; không coi đây là thao tác chắc chắn không ghi dữ liệu.
+- `agy 1.5.27` trên macOS ARM64: `--app_data_dir=<tên mới> models` với file mode
+  trả mã 1 và báo chưa đăng nhập. Thư mục riêng không có token.
+- Biến thể `--app_data_dir=../.ais-agy-path-.../native-data` cũng trả chưa đăng nhập
+  và tạo dữ liệu ở root riêng ngoài `~/.gemini`. Không đổi `HOME`.
+- `agy2 models` và `agy3 models` trả mã 0. Log native tương ứng chỉ đến
+  `~/.gemini/antigravity-cli-2` và `-3`, xác nhận force-file. Cả hai thư mục có
+  `antigravity-oauth-token` mode 0600. Ba file mặc định/2/3 khác nhau về byte;
+  không in nội dung hoặc digest. Khác byte chưa đủ chứng minh ba Google identity.
+- Các phép thử biến `ANTIGRAVITY_GEMINI_DIR`, `GEMINI_HOME` hoặc
+  `--app-data-dir` trước đó vẫn thất bại như đã ghi; chỉ kết luận rằng **những cách
+  đó** không cô lập CLI tương tác.
 
-| Thử nghiệm trên thư mục rỗng | Kết quả |
-|---|---|
-| `ANTIGRAVITY_GEMINI_DIR` + `ANTIGRAVITY_APP_DATA_DIR=antigravity-cli` + `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` | `models` exit 0; thư mục riêng không có file |
-| Thêm `ANTIGRAVITY_CREDENTIAL_SCOPE` riêng | Cùng kết quả; không xác nhận cách ly |
-| `GEMINI_HOME` + force-file | Cùng kết quả |
-| Force-file với giá trị `true` | Cùng kết quả |
-| `ANTIGRAVITY_CONFIG_REL_DIR` riêng + force-file | Cùng kết quả |
-| `agy --gemini-dir <root> --app-data-dir antigravity-cli models` | Exit 2, từ chối cờ ngoài ACP |
-| CLI tương tác với biến native-dir và force-file | Tự nhận tài khoản Google AI Pro mặc định |
-| CLI tương tác với GEMINI_HOME, credential scope và force-file | Tự nhận cùng tài khoản mặc định |
+Metadata `models` có thể liên hệ Google và làm native refresh credential; không có
+prompt/model inference hoặc đọc token trong test. Chưa thực hiện OAuth mới cho
+profile AIS, chưa quan sát refresh lâu dài hay hai identity thật trong AIS.
 
-Exit 0 của `models` đơn lẻ **không chứng minh identity**, vì có thể liên quan cache.
-Hai kiểm tra tương tác mới trực tiếp cho thấy tài khoản mặc định được nhận lại.
-Log native chỉ được kiểm tra những dòng liên quan lựa chọn backend/path: app data
-vẫn là `~/.gemini/antigravity-cli`. Log nhận diện force-file, nhưng điều đó không
-đồng nghĩa thư mục token đã riêng. Tên backend `keyring` trong log cũng không đủ
-để kết luận chính xác token được đọc từ Keychain hay file qua lớp trừu tượng đó.
-Không lưu email, token, authorization code hay toàn bộ log native vào repository.
+## Cách AIS dùng cơ chế này
 
-**Lưu ý phép thử:** `--help` có thể trả về 0 trước khi xác thực cờ. Phải thử cờ bằng
-lệnh thật; không dùng help-success làm bằng chứng hỗ trợ profile.
+`ais add agy <name>` tạo root private `~/.ais/profiles/<id>`, copy
+`settings.json` sau khi chặn trường xác thực và `keybindings.json`, rồi gọi login chính thức
+`agy acp --login` với app-data-dir dẫn tới root đó. Sau khi native tạo file token
+mode 0600 và `agy --app_data_dir=<root-relative-to-~/.gemini> models` thành công,
+AIS mới commit profile. Dữ liệu mặc định và các launcher `agy2`/`agy3` không bị
+đổi. Không sao chép token. `ais agy <name>` chỉ đổi lựa chọn; shim `agy` sau đó
+`exec` binary gốc với cờ root trước argv của người dùng. `HOME`, cwd và giao diện
+CLI nguyên bản vẫn giữ. Native CLI tự refresh file.
 
-## Tài liệu và dự án đối chiếu
+AIS chỉ bật chế độ này trên macOS với đúng `agy 1.5.27`; mỗi lần khởi chạy profile
+đều kiểm tra phiên bản. Môi trường API-key/ADC và cờ thư mục có thể trỏ sang tài
+khoản khác bị từ chối. `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` và tắt auto-update
+được đặt cho phiên managed. Root cũ được giữ sau `login` hoặc `rm` để phiên đang
+chạy tiếp tục dùng. `ais agy default` trả về native default.
 
-- [Google: authentication](https://antigravity.google/docs/install/?tab=cli)
-  mô tả xác thực native và credential dùng chung giữa các sản phẩm.
-- [Google: ACP](https://antigravity.google/docs/cli/acp/) và help của binary có
-  `agy acp --login`, `--gemini-dir`, `--app-data-dir`. Đây là đường đăng nhập chính
-  thức cho client ACP. ACP dùng JSON-RPC, không cung cấp giao diện tương tác native
-  thay thế được `agy` theo yêu cầu AIS.
-- [T3 Code #41973](https://github.com/pingdotgg/t3code/issues/41973) và
-  [PR #49713](https://github.com/pingdotgg/t3code/pull/49713) ghi nhận biến force-file
-  đã thay đổi và nguy cơ nhiều ACP profile dùng chung Keychain. Đây là căn cứ thử
-  nghiệm, không phải chứng nhận cho lệnh interactive của AIS.
-- [Google #2030](https://github.com/google-antigravity/antigravity-cli/issues/2030)
-  ghi nhận xung đột refresh giữa file và Keychain trên các bản cũ, được gắn nhãn
-  sửa trong 1.5.25. Không suy diễn lỗi đó vẫn tồn tại trên 1.5.27; vẫn cần kiểm chứng
-  vòng đời refresh của phương án mới.
+Không có proxy, server AIS hay tự động luân chuyển. ACP chỉ được dùng cho lệnh
+login ngắn hạn; phiên tương tác sau đó là `agy` gốc.
 
-Đã đối chiếu T3 Code tại commit `7df072d2051df941090832f11ecdabb694903e95`, các
-file `antigravityAuthSupport.ts`, `acp/AntigravityProfilePaths.ts` và
-`Drivers/AntigravityUsage.ts` dưới `apps/server/src/provider`. Phương án ACP/file
-hoặc thay HOME của client đó không chứng minh cách ly cho CLI nguyên bản AIS.
-`AGY_ACCOUNT` có thông báo binary liên quan Plugins Manager; chưa có bằng chứng
-biến đó chọn tài khoản Google dùng cho model.
+## Giới hạn nghiệm thu
 
-## Quyết định triển khai
+- `make test` dùng fixture để xác nhận đường dẫn, argv, rollback, đồng thời và
+  chặn override. Fixture không chứng minh OAuth Google hoặc refresh upstream.
+- **Đã OAuth thật hai profile AIS** `google01` và `google02` với người dùng hoàn tất
+  trang Google chính thức. AIS commit sau khi file mode 0600 và native `models`
+  xác nhận. `doctor --auth` PASS cho cả hai.
+- Trường identity trong token native của hai profile khác nhau; chỉ so sánh
+  trong bộ nhớ, không lưu email/token/digest vào báo cáo. Hai tiến trình metadata
+  native được khởi chạy song song, đều exit 0 và dùng root riêng.
+- Phiên tương tác hiện còn ở onboarding của CLI gốc: màu giao diện và quyết định
+  về điều khoản/chia sẻ dữ liệu cần người dùng tự chọn. Chưa nghiệm thu hai phiên
+  tương tác đã hoàn tất onboarding chạy đồng thời.
+- Chưa đo refresh native sau khi token hết hạn; không sửa expiry/token để giả lập.
+- Kiểm tra shim `agy models` qua AIS: log native chỉ đúng root riêng và file mode;
+  ba file token của `agy`, `agy2`, `agy3` không đổi trước/sau phép kiểm tra.
+- Linux/Windows chưa được runtime kiểm chứng cho adapter này nên vẫn chặn.
+- Thay phiên bản agy sẽ chặn profile managed cho tới khi được kiểm chứng lại.
 
-- Giữ native `agy` passthrough, bảo toàn argv, stdin, HOME và giao diện.
-- Chặn add/login/select managed Antigravity trước khi gọi native authentication.
-  Adapter không được lấy status chung rồi báo thành công cho profile mới.
-- `doctor` trả lỗi nếu registry có profile không được hỗ trợ. Có thể dùng
-  `ais rm agy <name>` để gỡ đăng ký; dữ liệu còn lại được giữ cho phiên đang chạy.
-  `ais agy default` chỉ bỏ lựa chọn, không xóa profile khỏi registry.
-- Không dùng ACP làm giao diện thay thế, đổi HOME, thay token toàn cục hoặc bật
-  vòng xoay tài khoản. Không cần người dùng OAuth lần hai khi chưa chứng minh được
-  nơi lưu credential độc lập.
-
-Đây là chặn do kiểm thử thất bại, không phải adapter nhiều tài khoản đã hoàn thành.
-
-## Tái lập và các cổng còn thiếu
-
-```sh
-# Thủ công, ngoài make test; dùng đúng executable chính thức, không trỏ AIS shim.
-python3 tests/native_agy_probe.py --native /absolute/path/to/agy
-```
-
-Script chạy `--version` và sáu negative control bằng `models`; xuất JSON chỉ gồm
-version, mã thoát, phân loại và số file trong root tạm. Không xuất raw stdout/stderr,
-không thay HOME. Exit 1 là chủ đích: negative control không bao giờ cấp chứng nhận
-cách ly, kể cả khi trả về signed-out. Exit 2 báo không chạy được preflight. Native
-có thể tự ghi log ở vùng dữ liệu gốc. Script không phải lệnh sản phẩm của AIS.
-
-Bằng chứng máy hiện tại: `test-results/antigravity/native-negative-controls.json`
-(ignored). Unit test của probe dùng fixture, không xác thực Google.
-
-Trước khi bật adapter cần đủ bằng chứng:
-
-1. CLI tương tác và mọi command native dùng cùng root riêng khi HOME không đổi;
-   root rỗng không fallback tài khoản mặc định.
-2. OAuth chính thức ghi credential vào root riêng; mặc định và phiên đang chạy
-   không đổi account. Settings, skills, hooks, MCP được bảo toàn.
-3. Hai tài khoản thật khác nhau chạy đồng thời; chọn/relogin/remove/restart/crash
-   không làm phiên cũ đổi root hoặc account.
-4. Refresh do native thực hiện ở đúng root, không nhập/xóa/ghi credential dùng chung.
-5. Có kiểm tra tương thích để native upgrade không âm thầm bỏ qua cơ chế cách ly.
-
-Hiện chưa đạt cổng 1; không tuyên bố đã kiểm thử thành công các cổng sau.
+Nguồn: [tài liệu Google về ACP login](https://antigravity.google/docs/cli/acp/),
+[issue upstream về file/Keychain refresh](https://github.com/google-antigravity/antigravity-cli/issues/2030),
+[T3 Code về thay đổi biến force-file](https://github.com/pingdotgg/t3code/issues/41973).
+Negative controls có thể tái lập bằng `tests/native_agy_probe.py`; script luôn
+để `isolation_certified=false` vì metadata đơn lẻ không đủ nghiệm thu.

@@ -52,14 +52,12 @@ is inherited from config; upstream scopes Keychain to canonical CODEX_HOME.
 Claude: CLAUDE_CONFIG_DIR, native `claude auth login --claudeai` / status; support
 claude.ai subscription OAuth only. Keyless Console/federation credentials outside
 the configuration root cannot be isolated and are not supported.
-Antigravity: registered adapter with actionable unsupported result. Installed agy
-1.5.27 and official documentation expose shared Keychain auth. Undocumented binary
-strings are not proof of independent credential and refresh behavior. Native agy
-continues to work via passthrough; AIS never swaps its shared credentials.
-The 1.5.27 empty-root experiments and native interactive fallback are recorded in
-[ANTIGRAVITY.md](ANTIGRAVITY.md). Authentication/status also check capability at
-the adapter boundary. Unsupported saved profiles make doctor fail; unregistering
-them is allowed because it retains credentials and does not call native login.
+Antigravity: managed adapter on macOS for agy 1.5.27. It prepends the verified
+native `--app_data_dir` flag, forces native file-token storage, and uses official
+`agy acp --login` only for authentication. Config under `~/.gemini` remains shared;
+`settings.json` is snapshotted after rejecting credential fields. The earlier
+blocked conclusion was corrected after inspecting agy2/agy3 launchers. Two AIS OAuth identities have been verified; interactive onboarding and native
+refresh remain acceptance gates; see [ANTIGRAVITY.md](ANTIGRAVITY.md).
 
 ## Acceptance
 

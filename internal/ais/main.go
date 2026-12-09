@@ -119,7 +119,28 @@ func launch(s *store, name string) int {
 	if err != nil {
 		return report(err)
 	}
-	// Validate the baseline only on login/doctor; native startup remains fast.
+	if name == "agy" {
+		self, err := os.Executable()
+		if err != nil {
+			return report(err)
+		}
+		native, err := findNative(name, os.Getenv("PATH"), self)
+		if err != nil {
+			return report(err)
+		}
+		if err := p.checkVersion(context.Background(), native); err != nil {
+			return report(err)
+		}
+		if err := privatePath(filepath.Join(root, "antigravity-oauth-token"), false); err != nil {
+			return report(fmt.Errorf("antigravity profile credential unavailable or unsafe; run ais login agy <name>"))
+		}
+		args, err := p.nativeArgs(root, env, os.Args[1:])
+		if err != nil {
+			return report(err)
+		}
+		return report(execNative(native, args, env))
+	}
+	// Other native startup paths remain fast.
 	return passthrough(name, env)
 }
 func lockContext(ctx context.Context) (context.Context, context.CancelFunc) {

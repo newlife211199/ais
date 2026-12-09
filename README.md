@@ -5,12 +5,13 @@ bình thường. Một binary, thư viện chuẩn Go, JSON và filesystem local
 database, telemetry, server hoặc background service của AIS.
 
 **Trạng thái: release candidate, chưa nghiệm thu toàn bộ ba provider.** Codex và
-Claude Code có adapter cách ly; Antigravity chỉ passthrough, từ chối chuyển tài khoản
-cho đến khi xác minh được cách ly credential/refresh an toàn. Bằng chứng cụ thể ở
+Claude Code và Antigravity có adapter cách ly. Antigravity mới kiểm chứng ranh giới
+thư mục trên macOS/agy 1.5.27; OAuth thật của hai profile AIS đã được xác nhận; onboarding tương tác và refresh
+dài hạn còn chờ nghiệm thu. Bằng chứng cụ thể ở
 [ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
-Xem [kết quả kiểm thử Antigravity 1.5.27](docs/ANTIGRAVITY.md): thử nghiệm thư mục
-riêng vẫn nhận tài khoản mặc định; chưa thể bật chuyển nhiều tài khoản an toàn.
+Xem [kết quả kiểm thử Antigravity 1.5.27](docs/ANTIGRAVITY.md) và các giới hạn
+nghiệm thu live.
 
 ## Cài đặt macOS / Linux
 
@@ -46,16 +47,18 @@ ais doctor                # Chẩn đoán local, không đọc/in token
 
 ais codex
 ais claude
-ais agy                   # Giải thích giới hạn Antigravity
+ais agy                   # Chọn profile Antigravity
 
 ais add codex work
 ais add claude max01
 ais codex work
 ais claude max01
+ais add agy google01
+ais agy google01
 
 codex                     # CLI gốc, nguyên argv/terminal/cwd/exit status
 claude
-agy                       # Native passthrough; chưa có managed switching
+agy                       # CLI gốc với profile đã chọn
 ```
 
 Các dạng không tương tác: `ais login codex work`, `ais rm claude max01`.
@@ -84,15 +87,17 @@ không gửi token, API key hoặc file auth cho AIS qua chat/command line.
   chính sách logging của CLI gốc vẫn thuộc provider.
 - Chuyển tài khoản áp dụng cho **lần khởi chạy tiếp theo**, trên mọi terminal dùng
   cùng `AIS_HOME`. Phiên đang chạy và CLI con kế thừa root của phiên đó giữ nguyên tài khoản.
-  Trong shell kế thừa một managed root, unset `CODEX_HOME`/`CLAUDE_CONFIG_DIR`
+  Trong shell kế thừa một managed root, unset `CODEX_HOME`/`CLAUDE_CONFIG_DIR`/`AIS_AGY_PROFILE_ROOT`
   để dùng lựa chọn global mới. Muốn hai phiên khác
   nhau: chọn `work`, mở CLI ở terminal A; chọn `personal`, mở CLI ở terminal B.
 - Đăng nhập lại tạo root mới; root cũ được giữ để phiên cũ vẫn refresh. AIS không
   sao chép token từ root cũ. Provider có thể thu hồi đăng nhập cũ ở phía máy chủ.
 - `rm` là gỡ đăng ký, **không xóa credential ngay**. Việc giữ root có chủ đích để
   không xóa dữ liệu phiên đang hoạt động. `doctor` đếm root được giữ lại.
-- Settings, MCP definitions, skills, hooks, plugins được chụp từ cấu hình hiện có
-  khi thêm; đăng nhập lại lấy snapshot từ profile cũ. Cấu hình gốc không bị ghi đè.
+- Codex/Claude chụp settings, MCP, skills, hooks, plugins; Antigravity dùng
+  cấu hình `~/.gemini` chung và chụp `settings.json`, `keybindings.json` riêng
+  sau khi lọc auth.
+  Đăng nhập lại lấy snapshot từ profile cũ. Cấu hình gốc không bị ghi đè.
   Đây là snapshot riêng, không tự đồng bộ thay đổi giữa các profile. Copy tối đa
   128 MiB, từ chối vòng symlink/special file. Executable hooks giữ quyền chạy.
 - Lịch sử và credential MCP OAuth không được nhân bản. MCP definitions vẫn có,
@@ -103,7 +108,7 @@ không gửi token, API key hoặc file auth cho AIS qua chat/command line.
   model providers, các flag auth/config bạn truyền trực tiếp, managed policies và
   hành vi `/login`/`logout` của native CLI vẫn có nghĩa nguyên bản. Để chuyển thuê
   bao OAuth, dùng cấu hình first-party không có credential override. AIS từ chối
-  một số biến auth xung đột và Claude `apiKeyHelper`/`settings.env` đã biết; đây
+  một số biến auth xung đột và cờ chuyển thư mục Antigravity và Claude `apiKeyHelper`/`settings.env` đã biết; đây
   không phải sandbox chống cấu hình hoặc hook tuỳ ý.
 - Dùng `codex login/logout` hoặc `/login` ngay trong CLI vẫn sửa tài khoản của root
   phiên đó theo hành vi gốc. Muốn tái xác thực mà không đụng root đang chạy, dùng
@@ -120,6 +125,7 @@ Trở về tài khoản gốc ngay:
 ```sh
 ais codex default
 ais claude default
+ais agy default
 sh scripts/uninstall.sh
 ```
 
@@ -137,9 +143,12 @@ CODEX_HOME="$HOME/.ais/profiles/<id>" codex logout
 CLAUDE_CONFIG_DIR="$HOME/.ais/profiles/<id>" claude auth logout
 ```
 
-Chỉ chạy lệnh tương ứng provider của root. Native logout dọn cả credential store
-của provider; chỉ xóa file không đủ để dọn Keychain. Sau khi logout mọi root thành
-công và mọi phiên đã đóng, có thể xóa `~/.ais` (hoặc `AIS_HOME` đã chọn). Không có
+Chỉ chạy lệnh tương ứng provider của root. Với Antigravity managed, token nằm
+trong file của root AIS: sau khi đóng mọi phiên, xóa root đó để bỏ credential local.
+Không dùng `/logout` trên profile này để tránh tác động đến Keychain mặc định khi
+chưa có xác nhận về phạm vi của lệnh logout trong chế độ file. Codex/Claude cần
+native logout để dọn Keychain tương ứng. Sau khi xử lý mọi root và mọi phiên đã
+đóng, có thể xóa `~/.ais` (hoặc `AIS_HOME` đã chọn). Không có
 bước tự động xóa toàn bộ thư mục để tránh vô tình hủy phiên/credential còn dùng.
 
 ## Kiểm thử và build local

@@ -28,7 +28,7 @@ ROOT_OVERRIDES = (
 
 
 def run_case(native, name, root, overrides, args, base_env, timeout=15):
-    root.mkdir(mode=0o700)
+    root.mkdir(mode=0o700, exist_ok=True)
     env = dict(base_env)
     for key in ROOT_OVERRIDES:
         env.pop(key, None)
@@ -98,6 +98,12 @@ def main(argv=None, base_env=None):
                 overrides = {}
                 command = ['--gemini-dir', str(root), '--app-data-dir', 'antigravity-cli', 'models']
             rows.append(run_case(native, name, root, overrides, command, env))
+    gemini = Path(env['HOME']) / '.gemini'
+    gemini.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='ais-corrected-probe-', dir=gemini) as tmp:
+        root = Path(tmp)
+        rows.append(run_case(native, 'main-app_data_dir', root,
+                             {}, ['--app_data_dir=' + root.name, 'models'], env))
     print(json.dumps({'native_version':version.decode('ascii'), 'home_changed':False,
                       'isolation_certified':False, 'cases':rows}, indent=2))
     # Even signed-out metadata does not prove interactive isolation or refresh.

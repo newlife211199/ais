@@ -36,8 +36,8 @@ func TestProviderEnvironment(t *testing.T) {
 		t.Fatal("unsafe credential precedence")
 	}
 	p, _ = adapterFor("agy")
-	if p.supported() == nil {
-		t.Fatal("unsafe agy enabled")
+	if p.supported() != nil {
+		t.Fatal("verified agy directory mode disabled")
 	}
 }
 func TestSeedPreservesConfigWithoutCredentials(t *testing.T) {
@@ -192,5 +192,90 @@ func TestClaudeConfigCredentialOverrideRejected(t *testing.T) {
 		} else if strings.Contains(err.Error(), "DO-NOT-LOG") {
 			t.Fatal("secret leaked")
 		}
+	}
+}
+
+func TestAgyNativeAccountDirectory(t *testing.T) {
+	p, _ := adapterFor("agy")
+	if err := p.supported(); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	root := filepath.Join(home, ".ais", "profiles", strings.Repeat("a", 32))
+	put(t, filepath.Join(root, ".ais-profile.json"), "{}")
+	base := []string{"HOME=" + home, "PATH=/bin", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=0"}
+	env, err := p.environment(base, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envValue(env, "HOME") != home || envValue(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") != "1" || envValue(env, p.envKey) != root {
+		t.Fatal("unsafe native environment")
+	}
+	args, err := p.nativeArgs(root, env, []string{"--model", "test", "with space"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(args) != 4 || args[0] != "--app_data_dir=../.ais/profiles/"+strings.Repeat("a", 32) || args[3] != "with space" {
+		t.Fatal(args)
+	}
+	for _, override := range []string{"GEMINI_API_KEY=SECRET", "GOOGLE_APPLICATION_CREDENTIALS=/tmp/secret", "GEMINI_HOME=/other", "ANTIGRAVITY_GEMINI_DIR=/other", "ANTIGRAVITY_APP_DATA_DIR=shared"} {
+		if _, err := p.environment(append(base, override), root); err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Fatalf("accepted override %s", strings.Split(override, "=")[0])
+		}
+	}
+	acp, err := p.nativeArgs(root, env, []string{"acp", "--stdio"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(acp) != 4 || acp[0] != "acp" || acp[1] != "--gemini-dir="+filepath.Join(home, ".gemini") || acp[2] != "--app-data-dir=../.ais/profiles/"+strings.Repeat("a", 32) || acp[3] != "--stdio" {
+		t.Fatal("ACP did not receive isolated root")
+	}
+	for _, literal := range [][]string{{"app_data_dir"}, {"--", "--app_data_dir=literal"}} {
+		if _, err := p.nativeArgs(root, env, literal); err != nil {
+			t.Fatalf("rejected positional text %v: %v", literal, err)
+		}
+	}
+	for _, override := range []string{"--app_data_dir=shared", "-app_data_dir=shared", "--app-data-dir=shared", "-app-data-dir=shared", "-gemini-dir=shared"} {
+		if _, err := p.nativeArgs(root, env, []string{override}); err == nil {
+			t.Fatalf("accepted app data override: %s", override)
+		}
+	}
+}
+
+func TestAgySettingsSnapshotRejectsCredentialFields(t *testing.T) {
+	p, _ := adapterFor("agy")
+	src, dst := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(src, "settings.json"), `{"model":"native","permissions":{"mode":"ask"},"trustedWorkspaces":["/work"]}`)
+	put(t, filepath.Join(src, "keybindings.json"), `{"submit":"ctrl-enter"}`)
+	put(t, filepath.Join(src, "antigravity-oauth-token"), "SECRET")
+	if err := p.seed(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dst, "settings.json"))
+	if err != nil || !strings.Contains(string(b), "native") {
+		t.Fatal("settings not preserved")
+	}
+	if _, err := os.Stat(filepath.Join(dst, "keybindings.json")); err != nil {
+		t.Fatal("keybindings not preserved")
+	}
+	if _, err := os.Stat(filepath.Join(dst, "antigravity-oauth-token")); !os.IsNotExist(err) {
+		t.Fatal("credential copied")
+	}
+	put(t, filepath.Join(src, "settings.json"), `{"auth":{"token":"DO-NOT-LOG"}}`)
+	if err := p.seed(src, t.TempDir()); err == nil || strings.Contains(err.Error(), "DO-NOT-LOG") {
+		t.Fatal("credential settings accepted or leaked")
+	}
+}
+
+func TestAgyRejectsSymlinkedGeminiBase(t *testing.T) {
+	p, _ := adapterFor("agy")
+	home := t.TempDir()
+	root := filepath.Join(home, ".ais", "profiles", strings.Repeat("e", 32))
+	if err := os.Symlink(t.TempDir(), filepath.Join(home, ".gemini")); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"HOME=" + home}
+	if _, err := p.nativeArgs(root, env, []string{"models"}); err == nil {
+		t.Fatal("symlinked native base accepted")
 	}
 }

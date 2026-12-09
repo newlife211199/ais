@@ -17,20 +17,31 @@ BINARY = Path(os.environ.get('AIS_TEST_BINARY', str(ROOT / 'dist/ais'))).resolve
 FIXTURE = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys, time
 name=pathlib.Path(sys.argv[0]).name
-root=pathlib.Path(os.environ.get('CODEX_HOME' if name=='codex' else 'CLAUDE_CONFIG_DIR',os.environ['HOME']))
+root=pathlib.Path(os.environ.get('AIS_AGY_PROFILE_ROOT' if name=='agy' else ('CODEX_HOME' if name=='codex' else 'CLAUDE_CONFIG_DIR'),os.environ['HOME']))
 args=sys.argv[1:]
 if args==['--version']:
- print('codex-cli 0.172.0' if name=='codex' else '2.1.334 (Claude Code)');sys.exit(0)
-if args==['login'] or args==['auth','login','--claudeai']:
+ print('codex-cli 0.172.0' if name=='codex' else ('1.5.27' if name=='agy' else '2.1.334 (Claude Code)'));sys.exit(0)
+if name=='agy' and os.environ.get('AIS_AGY_PROFILE_ROOT'):
+ gemini=pathlib.Path(os.environ['HOME'])/'.gemini'
+ if args and args[0].startswith('--app_data_dir='):
+  actual=pathlib.Path(os.path.abspath(gemini/args[0].split('=',1)[1]));args=args[1:]
+ elif args and args[0]=='acp':
+  gd=next((x.split('=',1)[1] for x in args if x.startswith('--gemini-dir=')),None)
+  ad=next((x.split('=',1)[1] for x in args if x.startswith('--app-data-dir=')),None)
+  if gd is None or ad is None:sys.exit(93)
+  actual=pathlib.Path(os.path.abspath(pathlib.Path(gd)/ad))
+ else:sys.exit(94)
+ if actual!=root:sys.exit(95)
+if args==['login'] or args==['auth','login','--claudeai'] or (name=='agy' and args[:2]==['acp','--login']):
  if os.environ.get('FAIL_LOGIN'):sys.exit(9)
  if os.environ.get('WAIT_LOGIN'):
   pathlib.Path(os.environ['WAIT_LOGIN']).touch()
   time.sleep(30)
  root.mkdir(parents=True,exist_ok=True)
- (root/'fixture-auth').write_text('FIXTURE-NOT-A-REAL-TOKEN');sys.exit(0)
-if args==['login','status'] or args==['auth','status']:
- ok=(root/'fixture-auth').exists()
- print(('Logged in using ChatGPT' if ok else 'Not logged in') if name=='codex' else json.dumps({'loggedIn':ok,'authMethod':'claude.ai' if ok else 'none','apiProvider':'firstParty'}));sys.exit(0 if ok else 1)
+ cred=root/('antigravity-oauth-token' if name=='agy' else 'fixture-auth');cred.write_text('FIXTURE-NOT-A-REAL-TOKEN');cred.chmod(0o600);sys.exit(0)
+if args==['login','status'] or args==['auth','status'] or (name=='agy' and args==['models']):
+ ok=(root/('antigravity-oauth-token' if name=='agy' else 'fixture-auth')).exists()
+ print(('Logged in using ChatGPT' if ok else 'Not logged in') if name=='codex' else (('models available' if ok else 'Please sign in to view available models.') if name=='agy' else json.dumps({'loggedIn':ok,'authMethod':'claude.ai' if ok else 'none','apiProvider':'firstParty'})));sys.exit(0 if ok else 1)
 if args and args[0]=='--wait':
  print(str(root),flush=True)
  while not pathlib.Path(args[1]).exists():time.sleep(0.01)
@@ -118,20 +129,43 @@ class AISAcceptance(unittest.TestCase):
  def test_default_restores_and_agy_safe(self):
   self.run_ais('add','codex','work');self.run_ais('codex','default')
   self.assertEqual(json.loads(self.native_run().stdout)['root'],str(self.home))
-  self.run_ais('add','agy','google01',ok=False);self.assertEqual(len(self.state()['profiles']),1)
- def test_agy_rejects_managed_launch_and_unregistration_restores_passthrough(self):
-  self.run_ais('add','codex','work')
-  state=self.state();state['profiles'].append({'provider':'agy','name':'google01','id':'a'*32});state['active']['agy']='google01'
-  path=self.home/'.ais/state.json';path.write_text(json.dumps(state))
-  p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
-  self.assertNotEqual(p.returncode,0);self.assertEqual(p.stdout,'');self.assertIn('account switching is unavailable',p.stderr)
-  self.run_ais('doctor','--auth',ok=False)
+  self.run_ais('add','agy','google01');self.assertEqual(len(self.state()['profiles']),2)
+  self.run_ais('doctor','--auth')
+ def test_agy_uses_private_native_root_and_retains_running_session(self):
+  self.run_ais('add','agy','google01')
+  p=subprocess.run([str(self.shims/'agy'),'with space'],env=self.env,input='native input',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);one=json.loads(p.stdout);self.assertEqual(one['args'],['with space']);self.assertEqual(one['stdin'],'native input')
+  self.assertEqual(one['home'],str(self.home));self.assertTrue(Path(one['root'],'antigravity-oauth-token').exists())
+  acp=subprocess.run([str(self.shims/'agy'),'acp','--stdio'],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(acp.returncode,0,acp.stderr);self.assertEqual(json.loads(acp.stdout)['root'],one['root'])
+  self.run_ais('add','agy','google02');self.run_ais('agy','google02')
+  other=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(other.returncode,0,other.stderr);two=json.loads(other.stdout)
+  self.assertNotEqual(one['root'],two['root'])
+  self.run_ais('rm','agy','google01');self.assertTrue(Path(one['root'],'antigravity-oauth-token').exists())
   self.run_ais('agy','default')
-  self.run_ais('doctor',ok=False)
-  self.run_ais('rm','agy','google01');self.run_ais('doctor')
-  p=subprocess.run([str(self.shims/'agy'),'with space','--flag'],env=self.env,input='native input',capture_output=True,text=True,timeout=10)
-  self.assertEqual(p.returncode,0,p.stderr);result=json.loads(p.stdout)
-  self.assertEqual(result['home'],str(self.home));self.assertEqual(result['args'],['with space','--flag']);self.assertEqual(result['stdin'],'native input')
+  plain=subprocess.run([str(self.shims/'agy'),'with space'],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(plain.returncode,0,plain.stderr);self.assertEqual(json.loads(plain.stdout)['root'],str(self.home))
+ def test_agy_rejects_auth_and_directory_overrides(self):
+  self.run_ais('add','agy','google01')
+  for extra in [{'GOOGLE_API_KEY':'DO-NOT-LOG'},{'GEMINI_HOME':'/other'}]:
+   p=subprocess.run([str(self.shims/'agy')],env=dict(self.env,**extra),input='',capture_output=True,text=True,timeout=10)
+   self.assertNotEqual(p.returncode,0);self.assertNotIn('DO-NOT-LOG',p.stdout+p.stderr)
+  p=subprocess.run([str(self.shims/'agy'),'--app_data_dir=shared'],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertNotEqual(p.returncode,0);self.assertIn('directory override',p.stderr)
+  inherited=self.state()['profiles'][0]['id'];root=str(self.home/'.ais/profiles'/inherited)
+  self.run_ais('rm','agy','google01')
+  p=subprocess.run([str(self.shims/'agy')],env=dict(self.env,AIS_AGY_PROFILE_ROOT=root),input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(json.loads(p.stdout)['root'],root)
+
+ def test_agy_version_change_blocks_managed_launch(self):
+  self.run_ais('add','agy','google01')
+  path=self.native/'agy';body=path.read_text().replace("'1.5.27' if name=='agy'","'1.5.28' if name=='agy'")
+  path.write_text(body);path.chmod(0o700)
+  p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertNotEqual(p.returncode,0);self.assertIn('version changed',p.stderr)
+  self.run_ais('doctor','--auth',ok=False)
+
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']
   self.run_ais('add','codex','personal');self.run_ais('codex','personal')

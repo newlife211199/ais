@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc1
+# Báo cáo nghiệm thu AIS 0.1.0-rc2
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -8,8 +8,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 ## Sản phẩm đã tạo
 
 - Go CLI single binary, không dependency module ngoài standard library.
-- Các command đã chốt, menu số đơn giản, adapter Codex/Claude và adapter agy
-  từ chối managed switching khi chưa chứng minh được cách ly.
+- Các command đã chốt, menu số đơn giản, adapter Codex/Claude và Antigravity macOS 1.5.27.
+  Native agy account root dùng `--app_data_dir` và file-token mode.
 - Filesystem/JSON riêng tư, writer lock, fsync + atomic rename, chống path traversal,
   từ chối state hỏng/oversized và profile root symlink.
 - Fresh-root login/re-login; switch chỉ cập nhật lựa chọn. Root cũ được giữ lại;
@@ -25,8 +25,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 14 kịch bản subprocess PASS với fixture CLI |
-| E2E macOS Intel | 14 kịch bản subprocess trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 16 kịch bản subprocess PASS với fixture CLI |
+| E2E macOS Intel | 16 kịch bản subprocess trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -34,7 +34,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 80,5% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,5% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
@@ -59,12 +59,13 @@ Antigravity agy 1.5.27.
 - So sánh `--help` native với qua AIS cho codex/claude/agy: stdout, stderr và exit
   code khớp. Hash các file auth/config gốc trước/sau **phép kiểm tra help** không đổi.
   Kết quả JSON ở `test-results/native-help.json`; không lưu hash/token trong báo cáo.
-- **Antigravity:** đã mở native agy 1.5.27; CLI nạp đăng nhập sẵn có và hiển thị
-  tài khoản Google AI Pro tại màn hình làm việc. Không gửi prompt/model request,
-  không logout/chuyển tài khoản dùng chung, không kích hoạt OAuth mới. Đây là bằng
-  chứng native sign-in hoạt động, chưa chứng minh cách ly nhiều tài khoản. AIS chưa
-  can thiệp Keychain và chưa hỗ trợ `ais agy google01`. Các thử nghiệm cách ly tiếp
-  theo với biến môi trường riêng đều chưa đạt; xem [báo cáo Antigravity](ANTIGRAVITY.md).
+- **Antigravity:** người dùng đã có các launcher `agy`, `agy2`, `agy3`.
+  `agy2`/`agy3` dùng `--app_data_dir` và file-token mode. Kiểm chứng native
+  `models` xác nhận hai thư mục token riêng; root mới rỗng báo chưa đăng nhập,
+  không lấy credential mặc định. AIS adapter dùng chính cờ này, với root dưới
+  `~/.ais/profiles/<id>`. Đã OAuth thật hai profile AIS, native
+  status xác nhận và identity field khác nhau; hai metadata process chạy đồng
+  thời. Chưa xong interactive onboarding hoặc quan sát refresh lâu dài. [Bằng chứng](ANTIGRAVITY.md).
 
 ## Dung lượng và tốc độ quan sát
 
@@ -99,7 +100,7 @@ nêu rõ giới hạn (native custom provider routing/managed policies vẫn do 
   bài test hiện tại chứng minh hai root bằng fixture, chưa chứng minh upstream identity.
 - Quan sát token refresh/expiration thật. AIS giao toàn bộ refresh cho native CLI;
   không sửa expiry/token để giả lập thành công và không tự gửi model request có phí.
-- Có cơ chế cách ly credential/refresh Antigravity đủ bằng chứng trước khi bật adapter.
+- Interactive onboarding Antigravity và refresh native dài hạn còn chờ nghiệm thu.
 - Runtime/security/ACL/console acceptance Linux và Windows; máy Intel vật lý nếu cần.
 - Dọn credential là thao tác offline có chủ đích, không tự logout/xóa root đang dùng.
 
@@ -121,13 +122,8 @@ remote push, deployment cloud, hoặc request suy luận trong quá trình nghi�
 
 ## Kiểm tra bổ sung Antigravity
 
-Negative controls trên 1.5.27: năm tổ hợp biến môi trường cho `models` đều exit 0
-và không tạo file trong root riêng; cờ thư mục ngoài ACP bị từ chối. Hai phiên CLI
-tương tác vẫn tự nhận account mặc định. Kết quả này chặn việc bật adapter.
-
-Bổ sung guard ngay tại authenticate/status của adapter, doctor báo lỗi profile
-không được hỗ trợ, và gỡ đăng ký an toàn để khôi phục passthrough. Có test hồi quy
-và kiểm tra độc lập. `make test` PASS: Go race, 14 E2E và 5 test fixture cho
-công cụ probe. Vet/lint PASS (0 issue); build đủ sáu target. Coverage gộp core
-80,5%. Công cụ probe không chạy trong make test, không gọi xác thực thật từ test fixture.
-Không có OAuth Antigravity tài khoản thứ hai hoặc refresh nhiều tài khoản được nghiệm thu.
+Phép thử cũ đã dùng sai cờ cho CLI tương tác. Launcher đang hoạt động của người
+sử dụng chỉ ra `--app_data_dir`; negative control mới với cờ đó trả trạng thái
+chưa đăng nhập trong root rỗng. Hai launcher có token file riêng. AIS adapter đã
+được triển khai với guard môi trường, phiên bản, file mode, và E2E fixture cho
+đồng thời/rollback/argv. OAuth thật hai profile AIS đã hoàn tất; fixture chỉ chứng minh phần điều phối.

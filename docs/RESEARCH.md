@@ -10,7 +10,7 @@ not an AIS server or background service.
 |---|---|---|---|---|
 | Codex | 0.172.0 | `CODEX_HOME`; file or scoped native Keychain | `codex login`; native Codex refresh | Implemented; live sign-in validated |
 | Claude Code | 2.1.334 | `CLAUDE_CONFIG_DIR`; per-directory Keychain | `claude auth login --claudeai`; native refresh | Implemented; live validation recorded in ACCEPTANCE.md |
-| Antigravity | agy 1.5.27 | Shared native credentials; independent scope not verified | Native Google OAuth and shared agent harness | Native existing Google AI Pro sign-in observed; managed switching blocked |
+| Antigravity | agy 1.5.27 | `--app_data_dir` + native file-token mode; macOS only | `agy acp --login`; native refresh | Adapter implemented; two AIS OAuth identities validated; interactive onboarding/refresh pending |
 
 ## Primary sources
 
@@ -24,11 +24,13 @@ not an AIS server or background service.
 - [Antigravity authentication](https://antigravity.google/docs/install/?tab=cli): CLI/App/IDE share credentials and use native secure storage; official OAuth, ADC and API-key paths are described.
 - [Antigravity CLI reference](https://antigravity.google/docs/cli/reference/) and [CLI settings](https://antigravity.google/docs/cli/using/): reviewed for a supported independent account/configuration root. No sufficient independent credential-and-refresh boundary was established.
 
-The agy binary contains names suggesting alternate storage/account modes, including
-`AGY_ACCOUNT`, `ANTIGRAVITY_APP_DATA_DIR`, and a file-token-storage option. Strings
-alone do not prove semantics, stable support or Keychain/refresh isolation. The production adapter does not activate these modes or substitute Gemini CLI.
-Follow-up development probes exercised them on 1.5.27 and found native interactive
-login still reused the default account. See [the reproducible Antigravity report](ANTIGRAVITY.md).
+The user's existing `agy2`/`agy3` launchers revealed the correct interactive flag:
+`--app_data_dir=<relative-name>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`.
+Our earlier `--app-data-dir` and environment-only probes did not exercise it.
+Fresh-root negative control returned signed-out, while agy2/agy3 each used a
+separate native token file. See [Antigravity report](ANTIGRAVITY.md). This is local
+storage evidence; Two AIS OAuth identities now verified through native credential identity fields;
+interactive onboarding and long-lived refresh remain pending.
 
 ## Comparable open-source projects inspected
 

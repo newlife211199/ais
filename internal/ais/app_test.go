@@ -102,7 +102,7 @@ func TestMenuAndDefault(t *testing.T) {
 }
 func TestInvalidAndUnsupportedCommands(t *testing.T) {
 	a, _ := testApp(t)
-	for _, args := range [][]string{{"add", "agy", "google01"}, {"agy", "google01"}, {"codex", "missing"}, {"add", "codex", "../oops"}, {"add", "codex", "default"}, {"wat"}, {"ls", "extra"}, {"codex", "x", "extra"}} {
+	for _, args := range [][]string{{"codex", "missing"}, {"add", "codex", "../oops"}, {"add", "codex", "default"}, {"wat"}, {"ls", "extra"}, {"codex", "x", "extra"}} {
 		if err := a.run(context.Background(), args); err == nil {
 			t.Errorf("accepted %v", args)
 		}

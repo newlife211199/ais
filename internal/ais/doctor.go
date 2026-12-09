@@ -61,6 +61,17 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 			if _, err := fmt.Fprintln(a.out, "WARN", e); err != nil {
 				return err
 			}
+			if id == "agy" {
+				for _, profile := range st.Profiles {
+					if profile.Provider == id {
+						problems++
+						if _, err := fmt.Fprintf(a.out, "FAIL %s / %s: native version is outside verified isolation boundary\n", id, profile.Name); err != nil {
+							return err
+						}
+					}
+				}
+				continue
+			}
 		}
 		if _, e = p.environment(a.env, "diagnostic"); e != nil {
 			if _, err := fmt.Fprintln(a.out, "WARN", e); err != nil {
@@ -79,7 +90,7 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 				problems++
 				continue
 			}
-			for _, file := range []string{"auth.json", ".credentials.json", ".ais-profile.json"} {
+			for _, file := range []string{"auth.json", ".credentials.json", "antigravity-oauth-token", ".ais-profile.json"} {
 				if e = privatePath(filepath.Join(root, file), false); e != nil && !os.IsNotExist(e) {
 					if _, err := fmt.Fprintf(a.out, "FAIL %s / %s: unsafe %s\n", id, profile.Name, file); err != nil {
 						return err
@@ -126,7 +137,7 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 	if _, err := fmt.Fprintln(a.out, "INFO PATH must contain the AIS bin directory before native CLI directories; aliases may bypass it."); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, "INFO AIS does not verify live refresh or make model requests. agy switching is blocked."); err != nil {
+	if _, err := fmt.Fprintln(a.out, "INFO AIS does not verify live refresh or make model requests. Managed agy requires macOS and native 1.5.27."); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(a.out, "INFO native model routing, explicit auth/config flags and managed policies retain native behavior."); err != nil {
