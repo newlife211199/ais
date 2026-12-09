@@ -46,7 +46,7 @@ func adapterFor(id string) (adapter, error) {
 }
 func (p adapter) supported() error {
 	if p.id == "agy" {
-		return errors.New("antigravity account switching is unavailable: shared native Keychain isolation and refresh are not verified; run native agy normally. See docs/RESEARCH.md")
+		return errors.New("antigravity account switching is unavailable: agy 1.5.27 reused the default account in empty-root probes; ACP directory flags do not isolate native interactive agy. Run native agy normally. See docs/ANTIGRAVITY.md")
 	}
 	return nil
 }
@@ -118,6 +118,11 @@ func (p adapter) checkVersion(ctx context.Context, path string) error {
 	return nil
 }
 func (p adapter) authenticate(ctx context.Context, path string, env []string, in io.Reader, out, stderr io.Writer) error {
+	// Capability checks belong at the native execution boundary as well as in
+	// commands: an unsupported adapter must never start a shared-store login.
+	if err := p.supported(); err != nil {
+		return err
+	}
 	if err := p.checkVersion(ctx, path); err != nil {
 		return err
 	}
@@ -135,6 +140,9 @@ func (p adapter) authenticate(ctx context.Context, path string, env []string, in
 	return nil
 }
 func (p adapter) loggedIn(ctx context.Context, path string, env []string) bool {
+	if p.supported() != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	c := exec.CommandContext(ctx, path, p.statusArgs...)

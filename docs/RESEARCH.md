@@ -1,7 +1,8 @@
 # Technical research — 2026-12-09
 
-Research is separated from live validation. No model requests, quota probes or
-billable APIs are used. AIS itself has no network client. Native OAuth may start
+Research is separated from live validation. No model inference, quota probes or billable APIs are used. The Antigravity
+follow-up invokes native `models` metadata commands; native may contact Google
+and refresh its existing credentials. AIS itself has no network client. Native OAuth may start
 its own temporary callback listener; this is the provider's official login flow,
 not an AIS server or background service.
 
@@ -25,8 +26,9 @@ not an AIS server or background service.
 
 The agy binary contains names suggesting alternate storage/account modes, including
 `AGY_ACCOUNT`, `ANTIGRAVITY_APP_DATA_DIR`, and a file-token-storage option. Strings
-alone do not prove semantics, stable support or Keychain/refresh isolation. AIS does
-not activate undocumented modes or substitute Gemini CLI for Antigravity.
+alone do not prove semantics, stable support or Keychain/refresh isolation. The production adapter does not activate these modes or substitute Gemini CLI.
+Follow-up development probes exercised them on 1.5.27 and found native interactive
+login still reused the default account. See [the reproducible Antigravity report](ANTIGRAVITY.md).
 
 ## Comparable open-source projects inspected
 

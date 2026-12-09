@@ -166,3 +166,80 @@ func TestMissingNativeExecReturnsError(t *testing.T) {
 		t.Fatal("missing native executable accepted")
 	}
 }
+
+func TestUnsupportedAdapterNeverStartsNativeAuthentication(t *testing.T) {
+	p, _ := adapterFor("agy")
+	marker := filepath.Join(t.TempDir(), "invoked")
+	native := filepath.Join(t.TempDir(), "agy")
+	put(t, native, "#!/bin/sh\ntouch \"$AIS_TEST_MARKER\"\nif [ \"$1\" = --version ]; then echo 1.5.27; else echo '{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\"}'; fi\n")
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "AIS_TEST_MARKER="+marker)
+	t.Setenv("AIS_TEST_MARKER", marker)
+	for _, action := range []string{"login", "status"} {
+		t.Run(action, func(t *testing.T) {
+			if action == "login" {
+				if err := p.authenticate(context.Background(), native, env, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err == nil {
+					t.Fatal("unsupported login accepted")
+				}
+			} else if p.loggedIn(context.Background(), native, env) {
+				t.Error("unsupported OAuth status accepted")
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatal("unsupported adapter executed native CLI")
+			}
+		})
+	}
+}
+
+func TestDoctorFailsForUnsupportedRegisteredProvider(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+	native := fixtureCLI(t, "agy")
+	a.env = []string{"PATH=" + filepath.Dir(native) + ":/bin:/usr/bin"}
+	if err := a.s.update(ctx, func(st *state) error {
+		st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: "google01", ID: strings.Repeat("a", 32)})
+		st.Active["agy"] = "google01"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(ctx, []string{"doctor", "--auth"}); err == nil {
+		t.Fatal("doctor certified unsupported registered provider")
+	}
+	if !strings.Contains(out.String(), "FAIL agy") {
+		t.Fatal("missing unsupported profile diagnostic")
+	}
+}
+
+func TestRemoveUnsupportedProfileRetainsCredentialsAndRepairsDoctor(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	native := fixtureCLI(t, "agy")
+	a.env = []string{"PATH=" + filepath.Dir(native) + ":/bin:/usr/bin"}
+	p := profile{Provider: "agy", Name: "google01", ID: strings.Repeat("b", 32)}
+	retained := filepath.Join(a.s.root, "profiles", p.ID, "antigravity-oauth-token")
+	put(t, retained, "FIXTURE-CREDENTIAL")
+	if err := a.s.update(ctx, func(st *state) error {
+		st.Profiles = append(st.Profiles, p)
+		st.Active[p.Provider] = p.Name
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.login = func(context.Context, adapter, string, []string) error { t.Fatal("cleanup invoked login"); return nil }
+	if err := a.run(ctx, []string{"rm", "agy", "google01"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(retained); err != nil || string(data) != "FIXTURE-CREDENTIAL" {
+		t.Fatal("cleanup changed retained credentials")
+	}
+	st, err := a.s.read()
+	if err != nil || len(st.Profiles) != 0 || st.Active["agy"] != "" {
+		t.Fatal("cleanup left unsupported selection")
+	}
+	if err := a.run(ctx, []string{"doctor"}); err != nil {
+		t.Fatal(err)
+	}
+}

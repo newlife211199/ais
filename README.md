@@ -9,6 +9,9 @@ Claude Code có adapter cách ly; Antigravity chỉ passthrough, từ chối chu
 cho đến khi xác minh được cách ly credential/refresh an toàn. Bằng chứng cụ thể ở
 [ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
+Xem [kết quả kiểm thử Antigravity 1.5.27](docs/ANTIGRAVITY.md): thử nghiệm thư mục
+riêng vẫn nhận tài khoản mặc định; chưa thể bật chuyển nhiều tài khoản an toàn.
+
 ## Cài đặt macOS / Linux
 
 Cần CLI chính thức đã được cài độc lập. Baseline đã kiểm tra: Codex >= 0.172.0,

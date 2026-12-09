@@ -157,14 +157,14 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = p.supported(); err != nil {
-		return err
-	}
 	if !validName(name) {
 		return errors.New("invalid profile name: use 1–48 lowercase letters, numbers, - or _; 'default' is reserved")
 	}
 	if args[0] == "rm" {
 		return a.remove(ctx, provider, name)
+	}
+	if err = p.supported(); err != nil {
+		return err
 	}
 	return a.addOrLogin(ctx, p, name, args[0] == "login")
 }

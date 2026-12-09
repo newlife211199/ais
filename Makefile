@@ -5,6 +5,7 @@ build:
 test: build
 	go test -race -coverprofile=coverage.out ./...
 	python3 tests/e2e.py
+	python3 tests/test_agy_probe.py
 vet:
 	go vet ./...
 lint:

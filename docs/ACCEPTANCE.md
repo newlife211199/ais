@@ -25,8 +25,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 13 kịch bản subprocess PASS với fixture CLI |
-| E2E macOS Intel | 13 kịch bản subprocess trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 14 kịch bản subprocess PASS với fixture CLI |
+| E2E macOS Intel | 14 kịch bản subprocess trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -34,7 +34,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 80,2% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 80,5% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
@@ -63,7 +63,8 @@ Antigravity agy 1.5.27.
   tài khoản Google AI Pro tại màn hình làm việc. Không gửi prompt/model request,
   không logout/chuyển tài khoản dùng chung, không kích hoạt OAuth mới. Đây là bằng
   chứng native sign-in hoạt động, chưa chứng minh cách ly nhiều tài khoản. AIS chưa
-  can thiệp Keychain, chưa bật biến undocumented và chưa hỗ trợ `ais agy google01`.
+  can thiệp Keychain và chưa hỗ trợ `ais agy google01`. Các thử nghiệm cách ly tiếp
+  theo với biến môi trường riêng đều chưa đạt; xem [báo cáo Antigravity](ANTIGRAVITY.md).
 
 ## Dung lượng và tốc độ quan sát
 
@@ -117,3 +118,16 @@ AIS_TEST_BINARY="$PWD/dist/ais-darwin-amd64" python3 tests/e2e.py
 
 `make lint` cần tool dev được hướng dẫn trong README. Không có pipeline trả phí,
 remote push, deployment cloud, hoặc request suy luận trong quá trình nghiệm thu này.
+
+## Kiểm tra bổ sung Antigravity
+
+Negative controls trên 1.5.27: năm tổ hợp biến môi trường cho `models` đều exit 0
+và không tạo file trong root riêng; cờ thư mục ngoài ACP bị từ chối. Hai phiên CLI
+tương tác vẫn tự nhận account mặc định. Kết quả này chặn việc bật adapter.
+
+Bổ sung guard ngay tại authenticate/status của adapter, doctor báo lỗi profile
+không được hỗ trợ, và gỡ đăng ký an toàn để khôi phục passthrough. Có test hồi quy
+và kiểm tra độc lập. `make test` PASS: Go race, 14 E2E và 5 test fixture cho
+công cụ probe. Vet/lint PASS (0 issue); build đủ sáu target. Coverage gộp core
+80,5%. Công cụ probe không chạy trong make test, không gọi xác thực thật từ test fixture.
+Không có OAuth Antigravity tài khoản thứ hai hoặc refresh nhiều tài khoản được nghiệm thu.

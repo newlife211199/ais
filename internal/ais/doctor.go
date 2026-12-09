@@ -44,6 +44,14 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 			return err
 		}
 		if e = p.supported(); e != nil {
+			for _, profile := range st.Profiles {
+				if profile.Provider == id {
+					problems++
+					if _, err := fmt.Fprintf(a.out, "FAIL %s / %s: registered profile has no verified isolation adapter; unregister with ais rm %s %s (credentials retained)\n", id, profile.Name, id, profile.Name); err != nil {
+						return err
+					}
+				}
+			}
 			if _, err := fmt.Fprintln(a.out, "WARN", e); err != nil {
 				return err
 			}

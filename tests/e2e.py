@@ -119,6 +119,19 @@ class AISAcceptance(unittest.TestCase):
   self.run_ais('add','codex','work');self.run_ais('codex','default')
   self.assertEqual(json.loads(self.native_run().stdout)['root'],str(self.home))
   self.run_ais('add','agy','google01',ok=False);self.assertEqual(len(self.state()['profiles']),1)
+ def test_agy_rejects_managed_launch_and_unregistration_restores_passthrough(self):
+  self.run_ais('add','codex','work')
+  state=self.state();state['profiles'].append({'provider':'agy','name':'google01','id':'a'*32});state['active']['agy']='google01'
+  path=self.home/'.ais/state.json';path.write_text(json.dumps(state))
+  p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertNotEqual(p.returncode,0);self.assertEqual(p.stdout,'');self.assertIn('account switching is unavailable',p.stderr)
+  self.run_ais('doctor','--auth',ok=False)
+  self.run_ais('agy','default')
+  self.run_ais('doctor',ok=False)
+  self.run_ais('rm','agy','google01');self.run_ais('doctor')
+  p=subprocess.run([str(self.shims/'agy'),'with space','--flag'],env=self.env,input='native input',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);result=json.loads(p.stdout)
+  self.assertEqual(result['home'],str(self.home));self.assertEqual(result['args'],['with space','--flag']);self.assertEqual(result['stdin'],'native input')
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']
   self.run_ais('add','codex','personal');self.run_ais('codex','personal')

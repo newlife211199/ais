@@ -56,6 +56,10 @@ Antigravity: registered adapter with actionable unsupported result. Installed ag
 1.5.27 and official documentation expose shared Keychain auth. Undocumented binary
 strings are not proof of independent credential and refresh behavior. Native agy
 continues to work via passthrough; AIS never swaps its shared credentials.
+The 1.5.27 empty-root experiments and native interactive fallback are recorded in
+[ANTIGRAVITY.md](ANTIGRAVITY.md). Authentication/status also check capability at
+the adapter boundary. Unsupported saved profiles make doctor fail; unregistering
+them is allowed because it retains credentials and does not call native login.
 
 ## Acceptance
 

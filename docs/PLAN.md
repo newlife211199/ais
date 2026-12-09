@@ -32,3 +32,13 @@ fixtures. Antigravity isolation and live refresh are explicit acceptance gates.
 - [ ] Linux and Windows runtime/security acceptance on those operating systems.
 
 The current result is an RC, not completion of all original provider acceptance gates.
+
+## Antigravity follow-up (2026-12-09)
+
+- [x] Research official ACP login and upstream file/keyring regression reports.
+- [x] Test six empty-root metadata variants and two native interactive launches.
+- [x] Record failure to isolate native interactive 1.5.27 without changing HOME.
+- [x] Add reproducible opt-in probe with secret-free structured output.
+- [x] Guard native auth/status boundary; fail doctor for unsupported saved profiles;
+      allow metadata-only unregister with credentials retained.
+- [ ] Enable multi-account adapter only after the gates in ANTIGRAVITY.md pass.
