@@ -9,7 +9,7 @@ not an AIS server or background service.
 |---|---|---|---|---|
 | Codex | 0.172.0 | `CODEX_HOME`; file or scoped native Keychain | `codex login`; native Codex refresh | Implemented; live sign-in validated |
 | Claude Code | 2.1.334 | `CLAUDE_CONFIG_DIR`; per-directory Keychain | `claude auth login --claudeai`; native refresh | Implemented; live validation recorded in ACCEPTANCE.md |
-| Antigravity | agy 1.5.27 | Shared native credentials; independent scope not verified | Native Google OAuth and shared agent harness | Managed switching blocked; passthrough works |
+| Antigravity | agy 1.5.27 | Shared native credentials; independent scope not verified | Native Google OAuth and shared agent harness | Native existing Google AI Pro sign-in observed; managed switching blocked |
 
 ## Primary sources
 

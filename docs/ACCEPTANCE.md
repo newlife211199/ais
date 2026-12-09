@@ -51,15 +51,19 @@ Antigravity agy 1.5.27.
 - **Codex `work`: OAuth thật đã hoàn tất với sự tham gia của người dùng.** CLI
   báo `Successfully logged in`; AIS commit profile; `ais doctor --auth` kiểm tra
   native status và nhận đúng phương thức ChatGPT. Không gọi model hoặc quota API.
-- **Claude `max01`: chưa hoàn tất xác nhận native OAuth.** Người dùng đã xác nhận
-  đăng nhập trên web, nhưng CLI vẫn chờ `Paste code here if prompted`; native status
-  của root mới là `loggedIn: false`, `authMethod: none` tại lần kiểm tra. Profile
-  chưa được commit. Cần mã/callback chính thức; không giả lập thành công.
+- **Claude `max01`: bị chặn do chưa có tài khoản đủ điều kiện.** Người dùng xác nhận
+  hiện chưa có tài khoản Claude để đăng nhập. Trang OAuth chính thức hiển thị yêu
+  cầu gói Pro/Max/Ultra; không mua gói và không tạo API key. Phiên OAuth mới đã hủy,
+  AIS không commit profile Claude. Một phiên OAuth cũ còn chờ vì công cụ từ chối
+  thao tác đóng phiên (yêu cầu phê duyệt không khả dụng).
 - So sánh `--help` native với qua AIS cho codex/claude/agy: stdout, stderr và exit
   code khớp. Hash các file auth/config gốc trước/sau **phép kiểm tra help** không đổi.
   Kết quả JSON ở `test-results/native-help.json`; không lưu hash/token trong báo cáo.
-- **Antigravity:** native passthrough hoạt động. AIS chưa can thiệp Keychain, chưa
-  bật biến undocumented và chưa hỗ trợ `ais agy google01` như một chuyển tài khoản.
+- **Antigravity:** đã mở native agy 1.5.27; CLI nạp đăng nhập sẵn có và hiển thị
+  tài khoản Google AI Pro tại màn hình làm việc. Không gửi prompt/model request,
+  không logout/chuyển tài khoản dùng chung, không kích hoạt OAuth mới. Đây là bằng
+  chứng native sign-in hoạt động, chưa chứng minh cách ly nhiều tài khoản. AIS chưa
+  can thiệp Keychain, chưa bật biến undocumented và chưa hỗ trợ `ais agy google01`.
 
 ## Dung lượng và tốc độ quan sát
 
@@ -89,7 +93,7 @@ nêu rõ giới hạn (native custom provider routing/managed policies vẫn do 
 
 ## Các cổng nghiệm thu còn mở
 
-- Hoàn tất Claude OAuth bằng callback/mã thật và native status thành công.
+- Có tài khoản Claude đủ điều kiện rồi hoàn tất OAuth thật và kiểm tra native status.
 - Chứng minh đồng thời với **hai tài khoản thật khác nhau** cho mỗi provider;
   bài test hiện tại chứng minh hai root bằng fixture, chưa chứng minh upstream identity.
 - Quan sát token refresh/expiration thật. AIS giao toàn bộ refresh cho native CLI;

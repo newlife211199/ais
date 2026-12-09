@@ -24,9 +24,10 @@ fixtures. Antigravity isolation and live refresh are explicit acceptance gates.
 ## Live acceptance gates
 
 - [x] Codex official OAuth completed with user participation; local native status confirms ChatGPT login.
-- [ ] Claude official OAuth callback/code accepted by CLI (browser sign-in alone is insufficient).
+- [ ] Claude live OAuth: blocked because the user currently has no eligible Claude account; no purchase or API-key substitution.
 - [ ] Two distinct live accounts per provider running concurrently.
 - [ ] Observe real native token refresh/expiry without credential tampering or billable model requests.
+- [x] Native Antigravity sign-in observed (existing Google AI Pro session; no inference request).
 - [ ] Demonstrate safe Antigravity credential/refresh isolation before enabling its adapter.
 - [ ] Linux and Windows runtime/security acceptance on those operating systems.
 
