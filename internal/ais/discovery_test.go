@@ -1,0 +1,137 @@
+package ais
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestScanInstalledFindsKnownCLIsAndNativeAgySlots(t *testing.T) {
+	if !agySlotPattern.MatchString("agy10") || agySlotPattern.MatchString("agy1") || agySlotPattern.MatchString("agy02") {
+		t.Fatal("native agy slot numbering is invalid")
+	}
+	home := t.TempDir()
+	bin := t.TempDir()
+	native := filepath.Join(bin, "agy")
+	put(t, native, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"codex", "opencode", "ollama"} {
+		path := filepath.Join(bin, name)
+		put(t, path, "#!/bin/sh\nexit 0\n")
+		if err := os.Chmod(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wrapper := filepath.Join(bin, "agy2")
+	put(t, wrapper, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-2 \"$@\"\n")
+	if err := os.Chmod(wrapper, 0700); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(home, ".gemini", "antigravity-cli-2", "antigravity-oauth-token")
+	put(t, token, "fixture")
+	found := scanInstalled(home, bin, "")
+	for _, name := range []string{"agy", "agy2", "codex", "opencode", "ollama"} {
+		if !hasDiscovered(found, name) {
+			t.Errorf("missing %s", name)
+		}
+	}
+	if !canLinkAgySlot(found, "agy2") {
+		t.Fatal("safe existing agy slot not linkable")
+	}
+	put(t, wrapper, "#!/bin/sh\nexec "+native+" --app_data_dir=antigravity-cli-2 \"$@\"\n")
+	if canLinkAgySlot(scanInstalled(home, bin, ""), "agy2") {
+		t.Fatal("wrapper without file mode accepted")
+	}
+}
+
+func TestLinkedAgyUsesExistingRootWithoutCopyingToken(t *testing.T) {
+	a, out := testApp(t)
+	home := a.home
+	bin := t.TempDir()
+	native := filepath.Join(bin, "agy")
+	script := `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+if [ "$1" = --app_data_dir=antigravity-cli-2 ] && [ "$2" = models ]; then exit 0; fi
+exit 41
+`
+	put(t, native, script)
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(bin, "opencode"), "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(filepath.Join(bin, "opencode"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(bin, "agy2")
+	put(t, wrapper, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-2 \"$@\"\n")
+	if err := os.Chmod(wrapper, 0700); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(home, ".gemini", "antigravity-cli-2", "antigravity-oauth-token")
+	put(t, token, "FIXTURE-ORIGINAL")
+	a.env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+	a.login = func(context.Context, adapter, string, []string) error {
+		t.Fatal("linked account invoked OAuth")
+		return nil
+	}
+	if err := a.run(context.Background(), []string{"add", "agy", "agy2"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := st.find("agy", "agy2")
+	if !ok {
+		t.Fatal("link not registered")
+	}
+	root, err := a.s.profileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, _ := adapterFor("agy")
+	env, err := provider.environment(a.env, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := provider.nativeArgs(root, env, []string{"models"})
+	if err != nil || len(args) != 2 || args[0] != "--app_data_dir=antigravity-cli-2" {
+		t.Fatal("wrong native root", args, err)
+	}
+	if b, err := os.ReadFile(token); err != nil || string(b) != "FIXTURE-ORIGINAL" {
+		t.Fatal("existing token changed")
+	}
+	if _, err := os.Stat(filepath.Join(root, "antigravity-oauth-token")); !os.IsNotExist(err) {
+		t.Fatal("token copied into AIS")
+	}
+	if err := a.run(context.Background(), []string{"ls"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Installed AI detected") || !strings.Contains(out.String(), "opencode") || !strings.Contains(out.String(), "agy2") {
+		t.Fatal("installed inventory missing from ais ls")
+	}
+	if !strings.Contains(out.String(), "AIS profile registered") {
+		t.Fatal("linked account not shown as registered")
+	}
+	if !strings.Contains(st.Active["agy"], "agy2") {
+		t.Fatal("link not selected")
+	}
+	put(t, native, strings.Replace(script, "1.5.27", "1.5.28", 1))
+	wrapper3 := filepath.Join(bin, "agy3")
+	put(t, wrapper3, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-3 \"$@\"\n")
+	if err := os.Chmod(wrapper3, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(home, ".gemini", "antigravity-cli-3", "antigravity-oauth-token"), "FIXTURE-OTHER")
+	if err := a.run(context.Background(), []string{"add", "agy", "agy3"}); err == nil || !strings.Contains(err.Error(), "version changed") {
+		t.Fatal("unsupported native version was not rejected", err)
+	}
+	st, err = a.s.read()
+	if err != nil || len(st.Profiles) != 1 {
+		t.Fatal("failed link changed registry", err)
+	}
+}

@@ -98,6 +98,18 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 					problems++
 				}
 			}
+			if id == "agy" {
+				env, e := p.environment(a.env, root)
+				if e == nil {
+					credential, pathErr := p.credentialPath(root, env)
+					if pathErr != nil || privatePath(credential, false) != nil {
+						if _, err := fmt.Fprintf(a.out, "FAIL agy / %s: native credential file unavailable or unsafe\n", profile.Name); err != nil {
+							return err
+						}
+						problems++
+					}
+				}
+			}
 			if auth {
 				env, e := p.environment(a.env, root)
 				if e != nil {
@@ -141,6 +153,9 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 		return err
 	}
 	if _, err := fmt.Fprintln(a.out, "INFO native model routing, explicit auth/config flags and managed policies retain native behavior."); err != nil {
+		return err
+	}
+	if err := a.printInstalled(); err != nil {
 		return err
 	}
 	if runtime.GOOS == "windows" {

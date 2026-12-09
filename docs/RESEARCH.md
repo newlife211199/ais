@@ -22,7 +22,7 @@ not an AIS server or background service.
 - [Claude CLI reference](https://code.claude.com/docs/en/cli-reference): official auth login/status/logout; status reports the actual method, including `claude.ai`, `oauth_token` and `api_key`. Exit code zero alone does not prove subscription OAuth.
 - [Claude settings](https://code.claude.com/docs/en/settings): settings, MCP, project state and account metadata reside in distinct files. AIS snapshots configuration and filters account fields in `.claude.json`; it never links that file to a global account.
 - [Antigravity authentication](https://antigravity.google/docs/install/?tab=cli): CLI/App/IDE share credentials and use native secure storage; official OAuth, ADC and API-key paths are described.
-- [Antigravity CLI reference](https://antigravity.google/docs/cli/reference/) and [CLI settings](https://antigravity.google/docs/cli/using/): reviewed for a supported independent account/configuration root. No sufficient independent credential-and-refresh boundary was established.
+- [Antigravity CLI reference](https://antigravity.google/docs/cli/reference/) and [CLI settings](https://antigravity.google/docs/cli/using/): reviewed before the local `agy2`/`agy3` wrappers exposed the working `--app_data_dir` form. Subsequent native tests established separate local credential roots; long-term refresh remains unobserved.
 
 The user's existing `agy2`/`agy3` launchers revealed the correct interactive flag:
 `--app_data_dir=<relative-name>` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`.
@@ -31,6 +31,14 @@ Fresh-root negative control returned signed-out, while agy2/agy3 each used a
 separate native token file. See [Antigravity report](ANTIGRAVITY.md). This is local
 storage evidence; Two AIS OAuth identities now verified through native credential identity fields;
 interactive onboarding and long-lived refresh remain pending.
+
+The installed-AI inventory recognizes known CLI names on PATH and known macOS
+app bundles in standard Applications folders. Five existing `agy2`–`agy6`
+wrappers matched the exact file-backed pattern and had private token files.
+Their directories were changed from 755 to 700 before linking. Native status
+confirmed each account; AIS stores only the external app-data directory name.
+`agy7` had no token file and was not linked. Other discovered AI clients are
+inventory only until a separate adapter is verified.
 
 ## Comparable open-source projects inspected
 

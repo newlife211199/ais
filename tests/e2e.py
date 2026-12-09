@@ -23,6 +23,8 @@ if args==['--version']:
  print('codex-cli 0.172.0' if name=='codex' else ('1.5.27' if name=='agy' else '2.1.334 (Claude Code)'));sys.exit(0)
 if name=='agy' and os.environ.get('AIS_AGY_PROFILE_ROOT'):
  gemini=pathlib.Path(os.environ['HOME'])/'.gemini'
+ link=root/'.ais-agy-link.json'
+ expected=gemini/json.loads(link.read_text())['app_data_dir'] if link.exists() else root
  if args and args[0].startswith('--app_data_dir='):
   actual=pathlib.Path(os.path.abspath(gemini/args[0].split('=',1)[1]));args=args[1:]
  elif args and args[0]=='acp':
@@ -31,7 +33,8 @@ if name=='agy' and os.environ.get('AIS_AGY_PROFILE_ROOT'):
   if gd is None or ad is None:sys.exit(93)
   actual=pathlib.Path(os.path.abspath(pathlib.Path(gd)/ad))
  else:sys.exit(94)
- if actual!=root:sys.exit(95)
+ if actual!=expected:sys.exit(95)
+ root=expected
 if args==['login'] or args==['auth','login','--claudeai'] or (name=='agy' and args[:2]==['acp','--login']):
  if os.environ.get('FAIL_LOGIN'):sys.exit(9)
  if os.environ.get('WAIT_LOGIN'):
@@ -102,7 +105,8 @@ class AISAcceptance(unittest.TestCase):
   with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
    list(ex.map(lambda i:self.run_ais('add','codex',f'p{i}'),range(12)))
   self.assertEqual(len(self.state()['profiles']),12)
-  self.assertEqual(len(self.run_ais('ls').stdout.strip().splitlines()),12)
+  lines=self.run_ais('ls').stdout.splitlines()
+  self.assertEqual(len([line for line in lines if line.startswith(('* codex','  codex'))]),12)
  def test_corrupt_state_fail_closed_and_secrets_not_in_errors(self):
   self.run_ais('add','codex','work')
   (self.home/'.ais/state.json').write_text('{"version":1,"secret":"NEVER-LOG-THIS"}')
@@ -165,6 +169,19 @@ class AISAcceptance(unittest.TestCase):
   p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
   self.assertNotEqual(p.returncode,0);self.assertIn('version changed',p.stderr)
   self.run_ais('doctor','--auth',ok=False)
+
+ def test_detect_and_link_existing_agy_launcher_without_token_copy(self):
+  appdir=self.home/'.gemini/antigravity-cli-2';appdir.mkdir(parents=True,mode=0o700)
+  token=appdir/'antigravity-oauth-token';token.write_text('EXISTING-FIXTURE-CREDENTIAL');token.chmod(0o600)
+  wrapper=self.native/'agy2';wrapper.write_text('#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec '+str(self.native/'agy')+' --app_data_dir=antigravity-cli-2 "$@"\n');wrapper.chmod(0o700)
+  self.assertIn('agy2',self.run_ais('ls').stdout)
+  self.run_ais('add','agy','agy2')
+  p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(json.loads(p.stdout)['root'],str(appdir))
+  self.assertEqual(token.read_text(),'EXISTING-FIXTURE-CREDENTIAL')
+  profile=next(x for x in self.state()['profiles'] if x['provider']=='agy')
+  self.assertFalse((self.home/'.ais/profiles'/profile['id']/'antigravity-oauth-token').exists())
+  self.run_ais('rm','agy','agy2');self.assertTrue(token.exists())
 
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']

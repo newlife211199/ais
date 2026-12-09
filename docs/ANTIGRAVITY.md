@@ -1,7 +1,7 @@
 # Antigravity trên AIS — 2026-12-09
 
-Người dùng đã chỉ ra ba launcher `agy`, `agy2`, `agy3` đang chạy trên máy.
-`agy2` và `agy3` là script nhỏ gọi cùng binary chính thức với
+Người dùng đã chỉ ra các launcher `agy`, `agy2`–`agy7` đang có trên máy.
+`agy2`–`agy7` là script nhỏ gọi cùng binary chính thức với
 `--app_data_dir=antigravity-cli-2` hoặc `-3` và đặt
 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. AIS trước đây thử sai cờ
 `--app-data-dir` ở CLI tương tác và chỉ thử biến thư mục; kết luận chặn toàn bộ
@@ -22,8 +22,9 @@ Antigravity từ các phép thử đó là quá rộng.
   đó** không cô lập CLI tương tác.
 
 Metadata `models` có thể liên hệ Google và làm native refresh credential; không có
-prompt/model inference hoặc đọc token trong test. Chưa thực hiện OAuth mới cho
-profile AIS, chưa quan sát refresh lâu dài hay hai identity thật trong AIS.
+prompt/model inference trong test. Sau phép thử ban đầu, người dùng đã hoàn tất
+OAuth chính thức cho hai profile AIS `google01` và `google02`; native status xác
+nhận cả hai và identity field khác nhau. Chưa quan sát refresh lâu dài.
 
 ## Cách AIS dùng cơ chế này
 
@@ -61,6 +62,11 @@ login ngắn hạn; phiên tương tác sau đó là `agy` gốc.
 - Chưa đo refresh native sau khi token hết hạn; không sửa expiry/token để giả lập.
 - Kiểm tra shim `agy models` qua AIS: log native chỉ đúng root riêng và file mode;
   ba file token của `agy`, `agy2`, `agy3` không đổi trước/sau phép kiểm tra.
+- `ais ls` đã nhận diện 18 CLI/app AI trên máy. Sau khi siết quyền các thư mục
+  native từ 755 xuống 700, `agy2`–`agy6` được liên kết vào AIS qua metadata tên
+  thư mục; không file token nào được chép vào AIS. `doctor --auth` xác nhận native
+  status cho cả năm profile cũ. `agy7` chưa có token nên chỉ hiển thị là đã cài.
+  Liên kết không tác động đến `agyN` launcher gốc; `ais rm` chỉ bỏ đăng ký AIS.
 - Linux/Windows chưa được runtime kiểm chứng cho adapter này nên vẫn chặn.
 - Thay phiên bản agy sẽ chặn profile managed cho tới khi được kiểm chứng lại.
 

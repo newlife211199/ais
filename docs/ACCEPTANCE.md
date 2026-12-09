@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc2
+# Báo cáo nghiệm thu AIS 0.1.0-rc3
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -18,6 +18,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
   background service, auto-rotation, quota API hay model request của AIS.
 - Installer/uninstaller local, shell integration cho zsh/bash/POSIX PATH, tài liệu
   dọn dữ liệu/Keychain bằng native logout sau khi đóng mọi phiên.
+- `ais ls`/`doctor` quét CLI AI đã biết trên PATH và app AI đã biết; tài khoản
+  `agy2`–`agy6` cũ được liên kết bằng tên thư mục native, không sao chép token.
 - Binary macOS arm64/amd64, Linux arm64/amd64, Windows amd64/arm64; SHA256SUMS.
 
 ## Kiểm chứng tự động
@@ -25,8 +27,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 16 kịch bản subprocess PASS với fixture CLI |
-| E2E macOS Intel | 16 kịch bản subprocess trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 17 kịch bản subprocess PASS với fixture CLI, gồm liên kết `agy2` và giữ token khi `rm` |
+| E2E macOS Intel | 17 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -34,7 +36,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,5% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,3% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
@@ -59,24 +61,29 @@ Antigravity agy 1.5.27.
 - So sánh `--help` native với qua AIS cho codex/claude/agy: stdout, stderr và exit
   code khớp. Hash các file auth/config gốc trước/sau **phép kiểm tra help** không đổi.
   Kết quả JSON ở `test-results/native-help.json`; không lưu hash/token trong báo cáo.
-- **Antigravity:** người dùng đã có các launcher `agy`, `agy2`, `agy3`.
+- **Antigravity:** người dùng đã có các launcher `agy`, `agy2`–`agy7`.
   `agy2`/`agy3` dùng `--app_data_dir` và file-token mode. Kiểm chứng native
   `models` xác nhận hai thư mục token riêng; root mới rỗng báo chưa đăng nhập,
   không lấy credential mặc định. AIS adapter dùng chính cờ này, với root dưới
   `~/.ais/profiles/<id>`. Đã OAuth thật hai profile AIS, native
   status xác nhận và identity field khác nhau; hai metadata process chạy đồng
   thời. Chưa xong interactive onboarding hoặc quan sát refresh lâu dài. [Bằng chứng](ANTIGRAVITY.md).
+- **Quét và liên kết launcher cũ:** AIS tìm thấy 18 CLI/app AI trên máy; năm
+  launcher `agy2`–`agy6` có file token riêng. Thư mục chứa token ban đầu là 755,
+  đã siết về 700 trước khi liên kết. Cả năm profile qua `doctor --auth`; metadata
+  AIS chỉ chứa tên app-data-dir và không có token copy. `agy7` không có token nên
+  chỉ được hiển thị, không được đăng ký như tài khoản.
 
 ## Dung lượng và tốc độ quan sát
 
-Binary macOS ARM64 khoảng **2,63 MiB**; Intel khoảng **2,73 MiB**. Không có runtime
+Binary macOS ARM64 khoảng **2,7 MiB**; Intel khoảng **2,8 MiB**. Không có runtime
 Go hoặc thư viện ngoài phải cài trên máy chạy. Settings snapshot được tính riêng,
 có thể đến 128 MiB/profile; root retained không được tự động xóa.
 
-Đo 30 lần mỗi lệnh trên máy hiện tại: median `--version` khoảng **6,9 ms**, `ls`
-trên state rỗng khoảng **7,1 ms** (bao gồm spawn từ Python). `/usr/bin/time -l`
-đo maximum RSS khoảng **4,35 MiB** cho `--version`. Đây là phép đo máy này, không
-phải cam kết latency/RAM trên mọi máy. JSON ở `test-results/performance.json`.
+Đo lại 30 lần với rc3 trên máy hiện tại: median `--version` khoảng **5,4 ms**,
+`ls` quét 18 CLI/app khoảng **10,8 ms** (bao gồm spawn từ Python). Đây là phép đo
+máy này, không phải cam kết latency/RAM trên mọi máy. Số RSS 4,35 MiB và JSON ở
+`test-results/performance.json` thuộc phép đo rc2 trước khi thêm phần quét.
 
 ## Vòng sửa lỗi có test tái hiện
 

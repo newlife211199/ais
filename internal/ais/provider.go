@@ -106,6 +106,13 @@ func (p adapter) nativeArgs(root string, env, args []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	_, linkedDir, err := agyDataRoot(root, home)
+	if err != nil {
+		return nil, err
+	}
+	if linkedDir != "" {
+		rel = linkedDir
+	}
 	if len(args) > 0 && args[0] == "acp" {
 		return append([]string{"acp", "--gemini-dir=" + filepath.Join(home, ".gemini"), "--app-data-dir=" + rel}, args[1:]...), nil
 	}
@@ -206,10 +213,10 @@ func (p adapter) loggedIn(ctx context.Context, path string, env []string) bool {
 			return false
 		}
 		root := envValue(env, p.envKey)
-		if err := privatePath(filepath.Join(root, "antigravity-oauth-token"), false); err != nil {
+		credential, err := p.credentialPath(root, env)
+		if err != nil || privatePath(credential, false) != nil {
 			return false
 		}
-		var err error
 		statusArgs, err = p.nativeArgs(root, env, statusArgs)
 		if err != nil {
 			return false

@@ -49,6 +49,10 @@ Native status output is inspected in memory to identify the sign-in method.
   macOS agy 1.5.27. Empty-root isolation is observed; two AIS OAuth identities have been validated locally; interactive onboarding
   and long-running native refresh have not yet been validated. Other platforms
   and agy versions fail closed.
+- Existing `agyN` accounts are linked only after wrapper, token file and directory
+  permission checks. AIS records the external directory name, never the token.
+  The native CLI can refresh its existing credential during `models` status checks.
+  Unlinking or uninstalling AIS leaves that external credential untouched.
 
 Never attach state roots, auth.json, .credentials.json, `.claude.json`, API keys or
 OAuth callback URLs/codes to public bug reports. Report a minimal reproduction,

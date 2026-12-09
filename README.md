@@ -55,6 +55,8 @@ ais codex work
 ais claude max01
 ais add agy google01
 ais agy google01
+ais add agy agy2          # Liên kết launcher agy2 cũ, không chép token
+ais agy agy2              # Chuyển sang tài khoản cũ đã liên kết
 
 codex                     # CLI gốc, nguyên argv/terminal/cwd/exit status
 claude
@@ -76,6 +78,15 @@ Thêm profile thành công chọn nó nếu provider chưa có lựa chọn và 
 Thao tác lỗi hoặc Ctrl-C không commit tài khoản mới. OAuth vẫn do provider thực hiện;
 không gửi token, API key hoặc file auth cho AIS qua chat/command line.
 
+`ais ls` và `ais doctor` quét các CLI AI đã biết trên `PATH` và app AI đã biết
+trong `/Applications` hoặc `~/Applications`. Chúng hiển thị cả AI chưa có adapter;
+việc tìm thấy không có nghĩa AIS có thể chuyển tài khoản cho AI đó. Với launcher
+`agy2`, `agy3`, ... có mẫu file-token đã kiểm chứng, AIS đánh dấu `existing account`.
+Nếu thư mục `~/.gemini/antigravity-cli-N` còn quyền truy cập nhóm/người khác,
+đặt `chmod 700` cho chính thư mục đó trước khi liên kết. `agy7` chưa có token
+không được liên kết. Quét không đọc giá trị credential và không dò shell alias,
+function hoặc ứng dụng ở vị trí tùy ý ngoài các đường dẫn trên.
+
 ## Cách hoạt động và giới hạn
 
 - `~/.ais/state.json` chỉ chứa tên provider, tên profile, ID thư mục và lựa chọn.
@@ -94,6 +105,10 @@ không gửi token, API key hoặc file auth cho AIS qua chat/command line.
   sao chép token từ root cũ. Provider có thể thu hồi đăng nhập cũ ở phía máy chủ.
 - `rm` là gỡ đăng ký, **không xóa credential ngay**. Việc giữ root có chủ đích để
   không xóa dữ liệu phiên đang hoạt động. `doctor` đếm root được giữ lại.
+- Profile liên kết `agyN` chỉ chứa tên thư mục native trong metadata private.
+  Token vẫn ở `~/.gemini/antigravity-cli-N`; `ais rm agy agyN`, gỡ AIS hoặc xóa
+  root AIS không xóa token này. `ais login agy agyN` tạo root OAuth AIS mới và
+  ngừng trỏ tới launcher cũ; launcher cũ tiếp tục dùng tài khoản của nó.
 - Codex/Claude chụp settings, MCP, skills, hooks, plugins; Antigravity dùng
   cấu hình `~/.gemini` chung và chụp `settings.json`, `keybindings.json` riêng
   sau khi lọc auth.
@@ -143,8 +158,10 @@ CODEX_HOME="$HOME/.ais/profiles/<id>" codex logout
 CLAUDE_CONFIG_DIR="$HOME/.ais/profiles/<id>" claude auth logout
 ```
 
-Chỉ chạy lệnh tương ứng provider của root. Với Antigravity managed, token nằm
+Chỉ chạy lệnh tương ứng provider của root. Với Antigravity managed tạo mới, token nằm
 trong file của root AIS: sau khi đóng mọi phiên, xóa root đó để bỏ credential local.
+Với `agyN` liên kết, token ở thư mục `~/.gemini/antigravity-cli-N` của launcher gốc;
+quản lý hoặc xóa nó riêng sau khi đóng mọi phiên native, nếu thực sự muốn thu hồi.
 Không dùng `/logout` trên profile này để tránh tác động đến Keychain mặc định khi
 chưa có xác nhận về phạm vi của lệnh logout trong chế độ file. Codex/Claude cần
 native logout để dọn Keychain tương ứng. Sau khi xử lý mọi root và mọi phiên đã

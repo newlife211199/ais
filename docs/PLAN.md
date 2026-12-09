@@ -37,6 +37,10 @@ The current result is an RC, not completion of all original provider acceptance 
 
 ## Antigravity follow-up (2026-12-09)
 
+- [x] Scan known AI CLIs on PATH and macOS app bundles in standard Applications folders.
+- [x] Link existing file-backed `agy2`–`agy6` accounts without copying credentials; verify native status.
+- [ ] Observe interactive onboarding completion and long-term native refresh.
+
 - [x] Inspect existing agy2/agy3 launchers and distinguish `--app_data_dir`
       from the invalid interactive `--app-data-dir` assumption.
 - [x] Native empty-root test: correct flag gives signed-out; existing launchers

@@ -59,6 +59,15 @@ native `--app_data_dir` flag, forces native file-token storage, and uses officia
 blocked conclusion was corrected after inspecting agy2/agy3 launchers. Two AIS OAuth identities have been verified; interactive onboarding and native
 refresh remain acceptance gates; see [ANTIGRAVITY.md](ANTIGRAVITY.md).
 
+Discovery in `ais ls` and `ais doctor` scans known CLI names on absolute PATH
+entries and known macOS app bundles in `/Applications` or `~/Applications`.
+An `agyN` launcher is linkable only when its exact wrapper invokes the verified
+native `agy` with file-token mode and a private existing token directory. AIS
+stores only `antigravity-cli-N` in a private profile link file and dispatches the
+native CLI to that directory. It never copies or owns the external credential;
+removal leaves the original launcher and token intact. Unsupported discovered
+AI products remain inventory only.
+
 ## Acceptance
 
 Unit tests: validation, corrupt JSON, atomic writes, concurrent updates, snapshots,

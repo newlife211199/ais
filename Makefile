@@ -1,5 +1,5 @@
 .PHONY: build test vet lint release clean coverage
-VERSION ?= 0.1.0-rc2
+VERSION ?= 0.1.0-rc3
 build:
 	go build -trimpath -ldflags='-s -w -X ais/internal/ais.Version=$(VERSION)' -o dist/ais ./cmd/ais
 test: build

@@ -28,6 +28,8 @@ const help = `AIS — AI Switch
   ais claude [name]          Select Claude account
   ais agy [name]             Select an Antigravity account (macOS agy 1.5.27)
 
+  ais add agy agy2           Link an existing verified agy2 launcher without copying tokens
+
 Use the name 'default' to return a provider to its original configuration.
 Then continue using codex, claude or agy as usual (PATH integration required).
 No auto-rotation. Existing sessions keep their account.
@@ -204,21 +206,41 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 	if err := os.WriteFile(filepath.Join(root, ".ais-profile.json"), metadata, 0600); err != nil {
 		return err
 	}
-	src := a.sourceRoot(p)
-	if relogin {
-		src, err = a.s.profileRoot(old)
-		if err != nil {
+	linkedSlot := p.id == "agy" && !relogin && agySlotPattern.MatchString(name)
+	if linkedSlot {
+		self, e := os.Executable()
+		if e != nil {
+			return e
+		}
+		if !canLinkAgySlot(scanInstalled(a.home, envValue(a.env, "PATH"), self), name) {
+			return errors.New("native agy launcher is not a verified file-backed account; no profile was registered")
+		}
+		if err := writeAgyLink(root, name); err != nil {
 			return err
 		}
-	}
-	if err := p.seed(src, root); err != nil {
-		return err
-	}
-	// Default Claude keeps global preferences adjacent to ~/.claude, while custom
-	// roots keep .claude.json inside the root. Do not link the account-bearing file.
-	if p.id == "claude" && !relogin && envValue(a.env, p.envKey) == "" {
-		if err := seedClaudePrefs(filepath.Join(a.home, ".claude.json"), filepath.Join(root, ".claude.json")); err != nil {
+	} else {
+		src := a.sourceRoot(p)
+		if relogin {
+			src, err = a.s.profileRoot(old)
+			if err != nil {
+				return err
+			}
+			if p.id == "agy" {
+				src, _, err = agyDataRoot(src, a.home)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if err := p.seed(src, root); err != nil {
 			return err
+		}
+		// Claude's default preferences reside beside ~/.claude; custom roots
+		// keep .claude.json inside the root without linking account metadata.
+		if p.id == "claude" && !relogin && envValue(a.env, p.envKey) == "" {
+			if err := seedClaudePrefs(filepath.Join(a.home, ".claude.json"), filepath.Join(root, ".claude.json")); err != nil {
+				return err
+			}
 		}
 	}
 	if err := p.checkSettings(root); err != nil {
@@ -228,11 +250,38 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(a.errOut, "Opening official %s login for %s. Existing sessions are unchanged.\n", p.id, name); err != nil {
-		return err
-	}
-	if err = a.login(ctx, p, root, env); err != nil {
-		return err
+	if linkedSlot {
+		self, e := os.Executable()
+		if e != nil {
+			return e
+		}
+		native, e := findNative("agy", envValue(a.env, "PATH"), self)
+		if e != nil {
+			return e
+		}
+		if e := p.checkVersion(ctx, native); e != nil {
+			return e
+		}
+		credential, e := p.credentialPath(root, env)
+		if e != nil {
+			return e
+		}
+		if e := p.checkSettings(filepath.Dir(credential)); e != nil {
+			return e
+		}
+		if !p.loggedIn(ctx, native, env) {
+			return errors.New("native agy launcher account could not be verified; no profile was registered")
+		}
+		if _, e := fmt.Fprintf(a.errOut, "Linking existing agy launcher %s without copying credentials.\n", name); e != nil {
+			return e
+		}
+	} else {
+		if _, err := fmt.Fprintf(a.errOut, "Opening official %s login for %s. Existing sessions are unchanged.\n", p.id, name); err != nil {
+			return err
+		}
+		if err = a.login(ctx, p, root, env); err != nil {
+			return err
+		}
 	}
 	err = a.s.update(ctx, func(current *state) error {
 		now, found := current.find(p.id, name)
@@ -396,7 +445,7 @@ func (a *app) list() error {
 		if _, err := fmt.Fprintln(a.out, "No profiles. Run ais add."); err != nil {
 			return err
 		}
-		return nil
+		return a.printInstalled()
 	}
 	for _, p := range st.Profiles {
 		mark := " "
@@ -407,7 +456,7 @@ func (a *app) list() error {
 			return err
 		}
 	}
-	return nil
+	return a.printInstalled()
 }
 func envValue(env []string, key string) string {
 	for i := len(env) - 1; i >= 0; i-- {

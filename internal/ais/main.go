@@ -131,8 +131,14 @@ func launch(s *store, name string) int {
 		if err := p.checkVersion(context.Background(), native); err != nil {
 			return report(err)
 		}
-		if err := privatePath(filepath.Join(root, "antigravity-oauth-token"), false); err != nil {
+		credential, err := p.credentialPath(root, env)
+		if err != nil || privatePath(credential, false) != nil {
 			return report(fmt.Errorf("antigravity profile credential unavailable or unsafe; run ais login agy <name>"))
+		}
+		if filepath.Dir(credential) != root {
+			if err := p.checkSettings(filepath.Dir(credential)); err != nil {
+				return report(err)
+			}
 		}
 		args, err := p.nativeArgs(root, env, os.Args[1:])
 		if err != nil {
