@@ -1,0 +1,417 @@
+package ais
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const help = `AIS — AI Switch
+
+  ais                       Select an account (numbered menu)
+  ais add [provider name]    Add via official OAuth login
+  ais ls                    List profiles and selection
+  ais rm [provider name]     Remove from selection; retain session data
+  ais login [provider name] Reauthenticate in a new isolated directory
+  ais doctor [--auth]        Offline diagnostics; optional native auth checks
+  ais codex [name]           Select Codex account
+  ais claude [name]          Select Claude account
+  ais agy [name]             Antigravity support diagnostics
+
+Use the name 'default' to return a provider to its original configuration.
+Then continue using codex, claude or agy as usual (PATH integration required).
+No auto-rotation. Existing sessions keep their account.
+`
+
+type app struct {
+	s           *store
+	home        string
+	env         []string
+	in          io.Reader
+	out, errOut io.Writer
+	login       func(context.Context, adapter, string, []string) error
+	reader      *bufio.Reader
+}
+
+func (a *app) run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return a.selectMenu(ctx, "")
+	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		if _, err := fmt.Fprint(a.out, help); err != nil {
+			return err
+		}
+		return nil
+	case "--version":
+		if _, err := fmt.Fprintln(a.out, "ais", Version); err != nil {
+			return err
+		}
+		return nil
+	case "ls":
+		if len(args) != 1 {
+			return errors.New("usage: ais ls")
+		}
+		return a.list()
+	case "doctor":
+		if len(args) > 2 || (len(args) == 2 && args[1] != "--auth") {
+			return errors.New("usage: ais doctor [--auth]")
+		}
+		return a.doctor(ctx, len(args) == 2)
+	case "add", "rm", "login":
+		return a.accountCommand(ctx, args)
+	case "codex", "claude", "agy":
+		if len(args) > 2 {
+			return errors.New("usage: ais <provider> [name]")
+		}
+		if len(args) == 1 {
+			return a.selectMenu(ctx, args[0])
+		}
+		return a.selectProfile(ctx, args[0], args[1])
+	default:
+		return errors.New("unknown command; run ais --help")
+	}
+}
+func (a *app) line(prompt string) (string, error) {
+	if _, err := fmt.Fprint(a.errOut, prompt); err != nil {
+		return "", err
+	}
+	if a.reader == nil {
+		a.reader = bufio.NewReader(a.in)
+	}
+	line, err := a.reader.ReadString('\n')
+	if err != nil {
+		return "", errors.New("selection cancelled (input ended); use an explicit provider and profile name")
+	}
+	return strings.TrimSpace(line), nil
+}
+func (a *app) choose(options []string) (int, error) {
+	if len(options) == 0 {
+		return 0, errors.New("no profiles; run ais add")
+	}
+	for i, s := range options {
+		if _, err := fmt.Fprintf(a.errOut, "  %d) %s\n", i+1, s); err != nil {
+			return 0, err
+		}
+	}
+	text, err := a.line("Select number (Ctrl-C to cancel): ")
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > len(options) {
+		return 0, errors.New("invalid selection; no account changed")
+	}
+	return n - 1, nil
+}
+func (a *app) accountCommand(ctx context.Context, args []string) error {
+	if len(args) != 1 && len(args) != 3 {
+		return fmt.Errorf("usage: ais %s [provider name]", args[0])
+	}
+	var provider, name string
+	if len(args) == 3 {
+		provider, name = args[1], args[2]
+	} else if args[0] == "add" {
+		providers := []string{"codex", "claude", "agy"}
+		n, err := a.choose(providers)
+		if err != nil {
+			return err
+		}
+		provider = providers[n]
+		p, _ := adapterFor(provider)
+		if err := p.supported(); err != nil {
+			return err
+		}
+		var errName error
+		name, errName = a.line("Profile name (lowercase letters, numbers, - or _): ")
+		if errName != nil {
+			return errName
+		}
+	} else {
+		st, err := a.s.read()
+		if err != nil {
+			return err
+		}
+		sortProfiles(st.Profiles)
+		labels := []string{}
+		for _, p := range st.Profiles {
+			labels = append(labels, p.Provider+" / "+p.Name)
+		}
+		n, err := a.choose(labels)
+		if err != nil {
+			return err
+		}
+		provider, name = st.Profiles[n].Provider, st.Profiles[n].Name
+	}
+	p, err := adapterFor(provider)
+	if err != nil {
+		return err
+	}
+	if err = p.supported(); err != nil {
+		return err
+	}
+	if !validName(name) {
+		return errors.New("invalid profile name: use 1–48 lowercase letters, numbers, - or _; 'default' is reserved")
+	}
+	if args[0] == "rm" {
+		return a.remove(ctx, provider, name)
+	}
+	return a.addOrLogin(ctx, p, name, args[0] == "login")
+}
+func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bool) error {
+	st, err := a.s.read()
+	if err != nil {
+		return err
+	}
+	old, exists := st.find(p.id, name)
+	if relogin && !exists {
+		return errors.New("profile not found")
+	}
+	if !relogin && exists {
+		return errors.New("profile already exists; use ais login")
+	}
+	// Refuse credential overrides before creating a directory or starting OAuth.
+	if _, err := p.environment(a.env, "unused"); err != nil {
+		return err
+	}
+	base := filepath.Join(a.s.root, "profiles")
+	if err := privateDir(base); err != nil {
+		return err
+	}
+	idBytes := make([]byte, 16)
+	if _, err := rand.Read(idBytes); err != nil {
+		return err
+	}
+	fresh := profile{Provider: p.id, Name: name, ID: hex.EncodeToString(idBytes)}
+	root := filepath.Join(base, fresh.ID)
+	if err := os.Mkdir(root, 0700); err != nil {
+		return err
+	}
+	metadata, err := json.Marshal(fresh)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, ".ais-profile.json"), metadata, 0600); err != nil {
+		return err
+	}
+	src := a.sourceRoot(p)
+	if relogin {
+		src, err = a.s.profileRoot(old)
+		if err != nil {
+			return err
+		}
+	}
+	if err := p.seed(src, root); err != nil {
+		return err
+	}
+	// Default Claude keeps global preferences adjacent to ~/.claude, while custom
+	// roots keep .claude.json inside the root. Do not link the account-bearing file.
+	if p.id == "claude" && !relogin && envValue(a.env, p.envKey) == "" {
+		if err := seedClaudePrefs(filepath.Join(a.home, ".claude.json"), filepath.Join(root, ".claude.json")); err != nil {
+			return err
+		}
+	}
+	if err := p.checkSettings(root); err != nil {
+		return err
+	}
+	env, err := p.environment(a.env, root)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(a.errOut, "Opening official %s login for %s. Existing sessions are unchanged.\n", p.id, name); err != nil {
+		return err
+	}
+	if err = a.login(ctx, p, root, env); err != nil {
+		return err
+	}
+	err = a.s.update(ctx, func(current *state) error {
+		now, found := current.find(p.id, name)
+		if found != exists || (exists && now.ID != old.ID) {
+			return errors.New("profile changed during login; retry (new login data retained safely)")
+		}
+		if relogin {
+			for i, x := range current.Profiles {
+				if x.Provider == p.id && x.Name == name {
+					current.Profiles[i] = fresh
+				}
+			}
+		} else {
+			current.Profiles = append(current.Profiles, fresh)
+		}
+		// Login never overrides a selection made concurrently in another terminal.
+		if !exists && current.Active[p.id] == "" && current.Revision == st.Revision {
+			current.Active[p.id] = name
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(a.out, "Saved %s / %s. Run ais %s %s to select, then %s.\n", p.id, name, p.id, name, p.id); err != nil {
+		return err
+	}
+	return nil
+}
+func (a *app) sourceRoot(p adapter) string {
+	if x := envValue(a.env, p.envKey); x != "" {
+		return x
+	}
+	return filepath.Join(a.home, "."+p.id)
+}
+func (a *app) remove(ctx context.Context, provider, name string) error {
+	err := a.s.update(ctx, func(st *state) error {
+		if _, ok := st.find(provider, name); !ok {
+			return errors.New("profile not found")
+		}
+		remaining := make([]profile, 0, len(st.Profiles)-1)
+		for _, p := range st.Profiles {
+			if p.Provider != provider || p.Name != name {
+				remaining = append(remaining, p)
+			}
+		}
+		st.Profiles = remaining
+		if st.Active[provider] == name {
+			delete(st.Active, provider)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(a.out, "Profile removed from AIS. Data and native credentials retained for running sessions. See README for offline cleanup."); err != nil {
+		return err
+	}
+	return nil
+}
+func (a *app) selectProfile(ctx context.Context, provider, name string) error {
+	if name == "default" {
+		if err := a.s.update(ctx, func(st *state) error { delete(st.Active, provider); return nil }); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(a.out, "Native default restored for", provider); err != nil {
+			return err
+		}
+		return nil
+	}
+	p, err := adapterFor(provider)
+	if err != nil {
+		return err
+	}
+	if err = p.supported(); err != nil {
+		return err
+	}
+	if !validName(name) {
+		return errors.New("invalid profile name")
+	}
+	if err := a.s.update(ctx, func(st *state) error {
+		profile, ok := st.find(provider, name)
+		if !ok {
+			return errors.New("profile not found; run ais add")
+		}
+		if _, err := a.s.profileRoot(profile); err != nil {
+			return err
+		}
+		st.Active[provider] = name
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(a.out, "Selected %s / %s for new launches. Continue with: %s\n", provider, name, provider); err != nil {
+		return err
+	}
+	return nil
+}
+func (a *app) selectMenu(ctx context.Context, provider string) error {
+	if provider != "" {
+		p, e := adapterFor(provider)
+		if e != nil {
+			return e
+		}
+		if e = p.supported(); e != nil {
+			return e
+		}
+	}
+	st, err := a.s.read()
+	if err != nil {
+		return err
+	}
+	sortProfiles(st.Profiles)
+	choices := []profile{}
+	labels := []string{}
+	for _, p := range st.Profiles {
+		if provider == "" || p.Provider == provider {
+			choices = append(choices, p)
+			label := p.Provider + " / " + p.Name
+			if st.Active[p.Provider] == p.Name {
+				label += " *"
+			}
+			labels = append(labels, label)
+		}
+	}
+	if len(choices) == 0 {
+		return errors.New("no profiles; run ais add")
+	}
+	providers := []string{"codex", "claude"}
+	if provider != "" {
+		providers = []string{provider}
+	}
+	for _, p := range providers {
+		choices = append(choices, profile{Provider: p, Name: "default"})
+		labels = append(labels, p+" / default (original CLI configuration)")
+	}
+	n, err := a.choose(labels)
+	if err != nil {
+		return err
+	}
+	return a.selectProfile(ctx, choices[n].Provider, choices[n].Name)
+}
+func sortProfiles(p []profile) {
+	sort.Slice(p, func(i, j int) bool {
+		if p[i].Provider != p[j].Provider {
+			return p[i].Provider < p[j].Provider
+		}
+		return p[i].Name < p[j].Name
+	})
+}
+func (a *app) list() error {
+	st, err := a.s.read()
+	if err != nil {
+		return err
+	}
+	sortProfiles(st.Profiles)
+	if len(st.Profiles) == 0 {
+		if _, err := fmt.Fprintln(a.out, "No profiles. Run ais add."); err != nil {
+			return err
+		}
+		return nil
+	}
+	for _, p := range st.Profiles {
+		mark := " "
+		if st.Active[p.Provider] == p.Name {
+			mark = "*"
+		}
+		if _, err := fmt.Fprintf(a.out, "%s %-7s %s\n", mark, p.Provider, p.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func envValue(env []string, key string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		k, v, _ := strings.Cut(env[i], "=")
+		if k == key {
+			return v
+		}
+	}
+	return ""
+}

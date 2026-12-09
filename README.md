@@ -1,0 +1,157 @@
+# AIS — AI Switch
+
+CLI Go nhỏ gọn để chọn tài khoản rồi tiếp tục dùng `codex`, `claude`, `agy` như
+bình thường. Một binary, thư viện chuẩn Go, JSON và filesystem local. Không proxy,
+database, telemetry, server hoặc background service của AIS.
+
+**Trạng thái: release candidate, chưa nghiệm thu toàn bộ ba provider.** Codex và
+Claude Code có adapter cách ly; Antigravity chỉ passthrough, từ chối chuyển tài khoản
+cho đến khi xác minh được cách ly credential/refresh an toàn. Bằng chứng cụ thể ở
+[ACCEPTANCE.md](docs/ACCEPTANCE.md).
+
+## Cài đặt macOS / Linux
+
+Cần CLI chính thức đã được cài độc lập. Baseline đã kiểm tra: Codex >= 0.172.0,
+Claude Code >= 2.1.334. Build cần Go >= 1.25; chạy binary không cần Go.
+
+```sh
+make build
+sh scripts/install.sh ./dist/ais
+. "$HOME/.local/share/ais/env.sh"
+```
+
+Để sử dụng trong terminal mới, thêm đúng một dòng vào `~/.zshrc` hoặc `~/.bashrc`:
+
+```sh
+[ ! -f "$HOME/.local/share/ais/env.sh" ] || . "$HOME/.local/share/ais/env.sh"
+```
+
+Installer không sửa startup file, executable gốc hay tài khoản mặc định. Có thể
+đổi thư mục cài bằng `AIS_INSTALL_DIR=/absolute/path`. Nếu đã có alias/function
+trùng tên, kiểm tra `type -a ais codex claude agy`: alias/function có thể chạy trước
+PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
+
+## Sử dụng
+
+```sh
+ais                       # Menu số đơn giản
+ais add                   # Chọn provider, đặt tên, OAuth chính thức
+ais ls
+ais rm                    # Chọn tài khoản để gỡ khỏi danh sách
+ais login                 # Đăng nhập lại trong vùng xác thực mới
+ais doctor                # Chẩn đoán local, không đọc/in token
+
+ais codex
+ais claude
+ais agy                   # Giải thích giới hạn Antigravity
+
+ais add codex work
+ais add claude max01
+ais codex work
+ais claude max01
+
+codex                     # CLI gốc, nguyên argv/terminal/cwd/exit status
+claude
+agy                       # Native passthrough; chưa có managed switching
+```
+
+Các dạng không tương tác: `ais login codex work`, `ais rm claude max01`.
+Tên profile: 1–48 ký tự chữ thường, số, `-`, `_`; bắt đầu bằng chữ/số.
+`default` được dành riêng để trở về cấu hình gốc:
+
+```sh
+ais codex default
+ais claude default
+ais doctor --auth         # Hỏi trạng thái local từ CLI chính thức
+```
+
+Thêm profile thành công chọn nó nếu provider chưa có lựa chọn và không có thao tác
+đổi lựa chọn xảy ra trong lúc đăng nhập. CLI không tự đổi tài khoản khi chạm quota.
+Thao tác lỗi hoặc Ctrl-C không commit tài khoản mới. OAuth vẫn do provider thực hiện;
+không gửi token, API key hoặc file auth cho AIS qua chat/command line.
+
+## Cách hoạt động và giới hạn
+
+- `~/.ais/state.json` chỉ chứa tên provider, tên profile, ID thư mục và lựa chọn.
+  `AIS_HOME` có thể đổi vị trí này, phải là đường dẫn tuyệt đối và riêng tư.
+- Credential do CLI chính thức lưu trong `~/.ais/profiles/<id>` hoặc Keychain riêng
+  theo thư mục. Thư mục 0700, file AIS 0600 trên macOS/Linux; không có log token của AIS.
+- Shim tìm CLI thật phía sau AIS trên PATH và `exec` nó. Không giữ thêm tiến trình
+  AIS khi chạy CLI trên macOS/Linux. Native stdout/stderr được truyền nguyên vẹn;
+  chính sách logging của CLI gốc vẫn thuộc provider.
+- Chuyển tài khoản áp dụng cho **lần khởi chạy tiếp theo**, trên mọi terminal dùng
+  cùng `AIS_HOME`. Phiên đang chạy và CLI con kế thừa root của phiên đó giữ nguyên tài khoản.
+  Trong shell kế thừa một managed root, unset `CODEX_HOME`/`CLAUDE_CONFIG_DIR`
+  để dùng lựa chọn global mới. Muốn hai phiên khác
+  nhau: chọn `work`, mở CLI ở terminal A; chọn `personal`, mở CLI ở terminal B.
+- Đăng nhập lại tạo root mới; root cũ được giữ để phiên cũ vẫn refresh. AIS không
+  sao chép token từ root cũ. Provider có thể thu hồi đăng nhập cũ ở phía máy chủ.
+- `rm` là gỡ đăng ký, **không xóa credential ngay**. Việc giữ root có chủ đích để
+  không xóa dữ liệu phiên đang hoạt động. `doctor` đếm root được giữ lại.
+- Settings, MCP definitions, skills, hooks, plugins được chụp từ cấu hình hiện có
+  khi thêm; đăng nhập lại lấy snapshot từ profile cũ. Cấu hình gốc không bị ghi đè.
+  Đây là snapshot riêng, không tự đồng bộ thay đổi giữa các profile. Copy tối đa
+  128 MiB, từ chối vòng symlink/special file. Executable hooks giữ quyền chạy.
+- Lịch sử và credential MCP OAuth không được nhân bản. MCP definitions vẫn có,
+  nhưng dịch vụ MCP có thể cần đăng nhập riêng. Profile mới có lịch sử riêng;
+  chọn `default` để về lịch sử/cấu hình gốc. File cấu hình ngoài allowlist xem
+  `internal/ais/provider.go`; cấu hình tuỳ biến ngoài danh sách cần thêm thủ công.
+- AIS chọn **vùng đăng nhập native**, không ép model/provider/billing. Codex custom
+  model providers, các flag auth/config bạn truyền trực tiếp, managed policies và
+  hành vi `/login`/`logout` của native CLI vẫn có nghĩa nguyên bản. Để chuyển thuê
+  bao OAuth, dùng cấu hình first-party không có credential override. AIS từ chối
+  một số biến auth xung đột và Claude `apiKeyHelper`/`settings.env` đã biết; đây
+  không phải sandbox chống cấu hình hoặc hook tuỳ ý.
+- Dùng `codex login/logout` hoặc `/login` ngay trong CLI vẫn sửa tài khoản của root
+  phiên đó theo hành vi gốc. Muốn tái xác thực mà không đụng root đang chạy, dùng
+  **`ais login`**. Absolute path tới CLI gốc hoặc `command` từ công cụ khác có thể
+  bỏ qua PATH integration; AIS không can thiệp desktop app/IDE.
+- Windows có build thử nghiệm. Chưa chứng nhận ACL, console, signals hoặc E2E.
+  macOS Intel đã chạy E2E qua Rosetta trên ARM64 (chưa có máy Intel vật lý);
+  Linux/Windows chỉ cross-build. macOS ARM64 đã chạy native E2E.
+
+## Gỡ cài đặt và dọn credential
+
+Trở về tài khoản gốc ngay:
+
+```sh
+ais codex default
+ais claude default
+sh scripts/uninstall.sh
+```
+
+Xóa dòng source AIS khỏi startup file, mở terminal mới (hoặc `hash -r`/`rehash`).
+Executable và cấu hình native gốc chưa từng bị thay thế nên không cần phục hồi bản
+backup. Uninstaller giữ `~/.ais` để tránh làm hỏng phiên đang chạy.
+
+Để xóa hẳn dữ liệu, **đóng mọi phiên native/AIS trước**, đăng xuất bằng CLI chính
+thức ở từng root rồi mới xóa root đó. Mỗi root có `.ais-profile.json` ghi provider.
+Ví dụ, thay `<id>` bằng ID thật trong `~/.ais/profiles`:
+
+```sh
+# Chạy sau khi gỡ PATH integration hoặc dùng đường dẫn tuyệt đối tới CLI thật.
+CODEX_HOME="$HOME/.ais/profiles/<id>" codex logout
+CLAUDE_CONFIG_DIR="$HOME/.ais/profiles/<id>" claude auth logout
+```
+
+Chỉ chạy lệnh tương ứng provider của root. Native logout dọn cả credential store
+của provider; chỉ xóa file không đủ để dọn Keychain. Sau khi logout mọi root thành
+công và mọi phiên đã đóng, có thể xóa `~/.ais` (hoặc `AIS_HOME` đã chọn). Không có
+bước tự động xóa toàn bộ thư mục để tránh vô tình hủy phiên/credential còn dùng.
+
+## Kiểm thử và build local
+
+```sh
+make test                  # Unit/race + subprocess E2E bằng fixture
+make vet
+make coverage              # Gộp coverage unit + subprocess từ build mới
+make release               # macOS arm64/amd64, Linux arm64/amd64, Windows amd64/arm64
+# Lint tuỳ chọn, không nằm trong dependency của sản phẩm:
+GOBIN="$PWD/.tools" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.7.2
+make lint
+```
+
+`dist/SHA256SUMS` chứa checksum. Không có CI/cloud upload hoặc API suy luận trong
+các test. Fixture OAuth là dữ liệu giả và **không** chứng minh OAuth/refresh thật.
+Xem [thiết kế](docs/DESIGN.md), [nghiên cứu](docs/RESEARCH.md),
+[bảo mật](docs/SECURITY.md) và [nghiệm thu](docs/ACCEPTANCE.md).

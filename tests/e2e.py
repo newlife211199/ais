@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Local orchestration fixtures. These are NOT evidence of provider OAuth success."""
+import concurrent.futures
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = Path(os.environ.get('AIS_TEST_BINARY', str(ROOT / 'dist/ais'))).resolve()
+FIXTURE = r'''#!/usr/bin/env python3
+import json, os, pathlib, sys, time
+name=pathlib.Path(sys.argv[0]).name
+root=pathlib.Path(os.environ.get('CODEX_HOME' if name=='codex' else 'CLAUDE_CONFIG_DIR',os.environ['HOME']))
+args=sys.argv[1:]
+if args==['--version']:
+ print('codex-cli 0.172.0' if name=='codex' else '2.1.334 (Claude Code)');sys.exit(0)
+if args==['login'] or args==['auth','login','--claudeai']:
+ if os.environ.get('FAIL_LOGIN'):sys.exit(9)
+ if os.environ.get('WAIT_LOGIN'):
+  pathlib.Path(os.environ['WAIT_LOGIN']).touch()
+  time.sleep(30)
+ root.mkdir(parents=True,exist_ok=True)
+ (root/'fixture-auth').write_text('FIXTURE-NOT-A-REAL-TOKEN');sys.exit(0)
+if args==['login','status'] or args==['auth','status']:
+ ok=(root/'fixture-auth').exists()
+ print(('Logged in using ChatGPT' if ok else 'Not logged in') if name=='codex' else json.dumps({'loggedIn':ok,'authMethod':'claude.ai' if ok else 'none','apiProvider':'firstParty'}));sys.exit(0 if ok else 1)
+if args and args[0]=='--wait':
+ print(str(root),flush=True)
+ while not pathlib.Path(args[1]).exists():time.sleep(0.01)
+ print(str(root),flush=True);sys.exit(0)
+if args and args[0]=='--exit':sys.exit(int(args[1]))
+if args and args[0]=='--signal':
+ print('ready',flush=True)
+ while True:time.sleep(1)
+print(json.dumps({'args':args,'cwd':os.getcwd(),'home':os.environ['HOME'],'root':str(root),'stdin':sys.stdin.read(),'pid':os.getpid()}))
+'''
+
+class AISAcceptance(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory(prefix='ais-e2e-');self.base=Path(self.tmp.name)
+  self.home=self.base/'home';self.home.mkdir();self.native=self.base/'native';self.native.mkdir()
+  self.shims=self.base/'shims';self.shims.mkdir()
+  for name in ['codex','claude','agy']:
+   p=self.native/name;p.write_text(FIXTURE);p.chmod(0o700)
+   (self.shims/name).symlink_to(BINARY)
+  self.env={'HOME':str(self.home),'AIS_HOME':str(self.home/'.ais'),'PATH':str(self.shims)+os.pathsep+str(self.native)+os.pathsep+os.environ['PATH']}
+  if os.environ.get('GOCOVERDIR'):self.env['GOCOVERDIR']=os.environ['GOCOVERDIR']
+  self.children=[]
+ def tearDown(self):
+  for p in self.children:
+   if p.poll() is None:p.kill();p.wait()
+   if p.stdout:p.stdout.close()
+   if p.stderr:p.stderr.close()
+  self.tmp.cleanup()
+ def run_ais(self,*args,ok=True,env=None,input=''):
+  p=subprocess.run([str(BINARY),*args],env=env or self.env,input=input,text=True,capture_output=True,timeout=20,cwd=self.base)
+  if ok:self.assertEqual(p.returncode,0,p.stderr)
+  else:self.assertNotEqual(p.returncode,0,p.stdout)
+  return p
+ def native_run(self,*args):
+  return subprocess.run([str(self.shims/'codex'),*args],env=self.env,input='piped input',text=True,capture_output=True,timeout=10,cwd=self.base)
+ def state(self):return json.loads((self.home/'.ais/state.json').read_text())
+ def test_passthrough_argv_stdin_cwd_and_exit(self):
+  p=self.native_run('with space','--flag','quotes\'"','$()','--','')
+  self.assertEqual(p.returncode,0,p.stderr);j=json.loads(p.stdout)
+  self.assertEqual(j['args'],['with space','--flag','quotes\'"','$()','--','']);self.assertEqual(j['stdin'],'piped input')
+  self.assertEqual(Path(j['cwd']).resolve(),self.base.resolve());self.assertEqual(j['home'],str(self.home))
+  self.assertFalse((self.home/'.ais').exists());self.assertEqual(self.native_run('--exit','37').returncode,37)
+ def test_concurrent_sessions_switch_relogin_remove(self):
+  self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']
+  done=self.base/'done';p=subprocess.Popen([str(self.shims/'codex'),'--wait',str(done)],env=self.env,stdout=subprocess.PIPE,text=True);self.children.append(p)
+  self.assertEqual(p.stdout.readline().strip(),root_a)
+  self.run_ais('add','codex','personal');self.run_ais('codex','personal')
+  root_b=json.loads(self.native_run().stdout)['root'];self.assertNotEqual(root_a,root_b)
+  self.run_ais('login','codex','work');self.run_ais('rm','codex','work')
+  done.touch();self.assertEqual(p.stdout.readline().strip(),root_a);self.assertEqual(p.wait(timeout=5),0)
+  self.assertTrue(Path(root_a,'fixture-auth').exists())
+  self.assertEqual(json.loads(self.native_run().stdout)['root'],root_b)
+ def test_claude_and_failed_login_rollback(self):
+  self.run_ais('add','claude','max01');before=self.state()
+  self.run_ais('login','claude','max01',env=dict(self.env,FAIL_LOGIN='1'),ok=False)
+  self.assertEqual(before,self.state());self.run_ais('doctor','--auth')
+ def test_parallel_add_and_restart(self):
+  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+   list(ex.map(lambda i:self.run_ais('add','codex',f'p{i}'),range(12)))
+  self.assertEqual(len(self.state()['profiles']),12)
+  self.assertEqual(len(self.run_ais('ls').stdout.strip().splitlines()),12)
+ def test_corrupt_state_fail_closed_and_secrets_not_in_errors(self):
+  self.run_ais('add','codex','work')
+  (self.home/'.ais/state.json').write_text('{"version":1,"secret":"NEVER-LOG-THIS"}')
+  p=self.run_ais('ls',ok=False);self.assertNotIn('NEVER-LOG-THIS',p.stderr)
+  self.assertNotEqual(self.native_run().returncode,0)
+ def test_override_is_rejected_without_leaking_secret(self):
+  self.run_ais('add','claude','max01')
+  e=dict(self.env,ANTHROPIC_API_KEY='DO-NOT-PRINT-ME')
+  p=subprocess.run([str(self.shims/'claude')],env=e,input='',capture_output=True,text=True,timeout=20)
+  self.assertNotEqual(p.returncode,0);self.assertNotIn('DO-NOT-PRINT-ME',p.stdout+p.stderr)
+ def test_kill_during_login_does_not_commit(self):
+  self.run_ais('add','codex','work');before=self.state();marker=self.base/'ready'
+  p=subprocess.Popen([str(BINARY),'login','codex','work'],env=dict(self.env,WAIT_LOGIN=str(marker)),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True);self.children.append(p)
+  deadline=time.monotonic()+5
+  while not marker.exists() and time.monotonic()<deadline:time.sleep(0.01)
+  self.assertTrue(marker.exists());os.killpg(p.pid,signal.SIGKILL);p.wait()
+  self.assertEqual(self.state(),before);self.run_ais('ls')
+ def test_exec_preserves_pid_and_signal(self):
+  p=subprocess.Popen([str(self.shims/'codex'),'--signal'],env=self.env,stdout=subprocess.PIPE,text=True);self.children.append(p)
+  self.assertEqual(p.stdout.readline().strip(),'ready');p.send_signal(signal.SIGTERM)
+  self.assertEqual(p.wait(timeout=5),-signal.SIGTERM)
+  p=subprocess.Popen([str(self.shims/'codex')],env=self.env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,text=True);self.children.append(p)
+  result=json.loads(p.communicate(timeout=5)[0]);self.assertEqual(result['pid'],p.pid)
+ def test_default_restores_and_agy_safe(self):
+  self.run_ais('add','codex','work');self.run_ais('codex','default')
+  self.assertEqual(json.loads(self.native_run().stdout)['root'],str(self.home))
+  self.run_ais('add','agy','google01',ok=False);self.assertEqual(len(self.state()['profiles']),1)
+ def test_nested_launch_keeps_parent_profile(self):
+  self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']
+  self.run_ais('add','codex','personal');self.run_ais('codex','personal')
+  inherited=dict(self.env,CODEX_HOME=root_a)
+  p=subprocess.run([str(self.shims/'codex')],env=inherited,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(json.loads(p.stdout)['root'],root_a)
+  self.run_ais('rm','codex','work');self.run_ais('codex','default')
+  p=subprocess.run([str(self.shims/'codex')],env=inherited,input='',capture_output=True,text=True,timeout=10)
+  self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(json.loads(p.stdout)['root'],root_a)
+ def test_kernel_lock_recovers_after_crash(self):
+  self.run_ais('add','codex','work')
+  code="import fcntl,sys,time; f=open(sys.argv[1],'r+'); fcntl.flock(f,fcntl.LOCK_EX); print('locked',flush=True); time.sleep(30)"
+  p=subprocess.Popen([sys.executable,'-c',code,str(self.home/'.ais/state.lock')],stdout=subprocess.PIPE,text=True);self.children.append(p)
+  self.assertEqual(p.stdout.readline().strip(),'locked');p.kill();p.wait()
+  self.run_ais('codex','work');self.assertEqual(self.state()['active']['codex'],'work')
+ def test_killed_writes_leave_parseable_registry(self):
+  self.run_ais('add','codex','work')
+  for i in range(12):
+   p=subprocess.Popen([str(BINARY),'codex','work' if i%2 else 'default'],env=self.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   time.sleep(i/2000)
+   if p.poll() is None:p.kill()
+   p.wait();self.assertEqual(self.state()['version'],1)
+  self.run_ais('codex','work')
+ def test_install_uninstall_round_trip(self):
+  prefix=self.base/"install space's";env=dict(self.env,AIS_INSTALL_DIR=str(prefix))
+  native_before=hashlib.sha256((self.native/'codex').read_bytes()).digest()
+  for _ in range(2):subprocess.run(['sh',str(ROOT/'scripts/install.sh'),str(BINARY)],env=env,check=True,capture_output=True,text=True,timeout=20)
+  self.assertTrue((prefix/'bin/codex').is_symlink())
+  for shell in ['bash','zsh']:
+   p=subprocess.run([shell,'-c','. "$1"; ais --version; codex --exit 23','ais-test',str(prefix/'env.sh')],env=env,capture_output=True,text=True,timeout=20)
+   self.assertEqual(p.returncode,23,p.stderr);self.assertIn('ais 0.1',p.stdout)
+  subprocess.run(['sh',str(ROOT/'scripts/uninstall.sh')],env=env,check=True,capture_output=True,text=True,timeout=20)
+  self.assertFalse((prefix/'bin/ais').exists());self.assertEqual(hashlib.sha256((self.native/'codex').read_bytes()).digest(),native_before)
+
+if __name__=='__main__':unittest.main(verbosity=2)

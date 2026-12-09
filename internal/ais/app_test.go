@@ -1,0 +1,170 @@
+package ais
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func testApp(t *testing.T) (*app, *bytes.Buffer) {
+	t.Helper()
+	out := &bytes.Buffer{}
+	home := t.TempDir()
+	a := &app{s: testStore(t), home: home, in: strings.NewReader(""), out: out, errOut: out, env: []string{"HOME=" + home, "PATH=/bin"}}
+	a.login = func(context.Context, adapter, string, []string) error { return nil }
+	return a, out
+}
+func TestAccountLifecycleAndImmutableRelogin(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	for _, args := range [][]string{{"add", "codex", "work"}, {"add", "codex", "personal"}, {"codex", "work"}} {
+		if err := a.run(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, _ := a.s.read()
+	old, _ := st.find("codex", "work")
+	oldRoot, err := a.s.profileRoot(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(oldRoot, "auth.json"), "ORIGINAL-CREDENTIAL")
+	if err := a.run(ctx, []string{"login", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = a.s.read()
+	fresh, _ := st.find("codex", "work")
+	if old.ID == fresh.ID {
+		t.Fatal("relogin reused active directory")
+	}
+	b, err := os.ReadFile(filepath.Join(oldRoot, "auth.json"))
+	if err != nil || string(b) != "ORIGINAL-CREDENTIAL" {
+		t.Fatal("active auth changed")
+	}
+	if err := a.run(ctx, []string{"rm", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = a.s.read()
+	if _, ok := st.find("codex", "work"); ok || st.Active["codex"] != "" {
+		t.Fatal("remove did not unregister")
+	}
+	if _, err := os.Stat(oldRoot); err != nil {
+		t.Fatal("removed running session root")
+	}
+}
+func TestFailedLoginPreservesState(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"add", "claude", "max01"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.login = func(context.Context, adapter, string, []string) error { return errors.New("login cancelled") }
+	if err := a.run(ctx, []string{"login", "claude", "max01"}); err == nil {
+		t.Fatal("false login success")
+	}
+	after, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("failed login changed state")
+	}
+}
+func TestMenuAndDefault(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"add", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	a.in = strings.NewReader("1\n")
+	if err := a.run(ctx, []string{"codex"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "work") {
+		t.Fatal("menu missing profile")
+	}
+	if err := a.run(ctx, []string{"codex", "default"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := a.s.read()
+	if st.Active["codex"] != "" {
+		t.Fatal("default not restored")
+	}
+	a.in = strings.NewReader("")
+	if err := a.run(ctx, nil); err == nil {
+		t.Fatal("EOF must not select account")
+	}
+}
+func TestInvalidAndUnsupportedCommands(t *testing.T) {
+	a, _ := testApp(t)
+	for _, args := range [][]string{{"add", "agy", "google01"}, {"agy", "google01"}, {"codex", "missing"}, {"add", "codex", "../oops"}, {"add", "codex", "default"}, {"wat"}, {"ls", "extra"}, {"codex", "x", "extra"}} {
+		if err := a.run(context.Background(), args); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}
+
+func TestConcurrentDefaultSelectionWinsOverPendingAdd(t *testing.T) {
+	a, _ := testApp(t)
+	a.login = func(ctx context.Context, p adapter, root string, env []string) error {
+		return a.selectProfile(ctx, p.id, "default")
+	}
+	if err := a.run(context.Background(), []string{"add", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Active["codex"] != "" {
+		t.Fatal("pending add overwrote concurrent default selection")
+	}
+}
+
+func TestConcurrentRemoveDuringLoginDoesNotResurrect(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"add", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	a.login = func(ctx context.Context, p adapter, root string, env []string) error {
+		return a.remove(ctx, p.id, "work")
+	}
+	if err := a.run(ctx, []string{"login", "codex", "work"}); err == nil {
+		t.Fatal("removed account resurrected")
+	}
+	st, err := a.s.read()
+	if err != nil || len(st.Profiles) != 0 {
+		t.Fatal("concurrent removal lost")
+	}
+}
+func TestCustomRootAndDuplicateAdd(t *testing.T) {
+	a, _ := testApp(t)
+	custom := t.TempDir()
+	put(t, filepath.Join(custom, "AGENTS.md"), "custom rules")
+	a.env = append(a.env, "CODEX_HOME="+custom)
+	if err := a.run(context.Background(), []string{"add", "codex", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(context.Background(), []string{"add", "codex", "work"}); err == nil {
+		t.Fatal("duplicate add accepted")
+	}
+	st, _ := a.s.read()
+	p, _ := st.find("codex", "work")
+	root, err := a.s.profileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
+	if err != nil || string(b) != "custom rules" {
+		t.Fatal("custom config lost")
+	}
+	if err := a.run(context.Background(), []string{"login", "codex", "missing"}); err == nil {
+		t.Fatal("relogin created missing profile")
+	}
+}
