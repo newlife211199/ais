@@ -13,7 +13,28 @@ dài hạn còn chờ nghiệm thu. Bằng chứng cụ thể ở
 Xem [kết quả kiểm thử Antigravity 1.5.27](docs/ANTIGRAVITY.md) và các giới hạn
 nghiệm thu live.
 
-## Cài đặt macOS / Linux
+## Cài nhanh trên macOS
+
+Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
+quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
+file phát hành là `dist/ais-macos-universal-0.1.0-rc4.tar.gz`.
+
+```sh
+tar -xzf ais-macos-universal-0.1.0-rc4.tar.gz
+cd ais-macos-universal-0.1.0-rc4
+sh install.sh
+. "$HOME/.local/share/ais/env.sh"
+ais doctor
+```
+
+Script cài lấy binary ngay trong gói, giữ nguyên CLI gốc và dữ liệu tài khoản.
+Để kích hoạt AIS tự động trong terminal mới, thêm dòng source được in sau khi cài
+vào `~/.zshrc` hoặc `~/.bashrc`. Gỡ phần tích hợp bằng `sh uninstall.sh` từ thư mục
+đã giải nén. Bộ cài không tự sửa shell startup file; dữ liệu `~/.ais` được giữ lại
+khi gỡ để tránh ảnh hưởng phiên đang chạy. Gói local này chưa được Apple ký hoặc
+notarize.
+
+## Cài đặt từ source trên macOS / Linux
 
 Cần CLI chính thức đã được cài độc lập. Baseline đã kiểm tra: Codex >= 0.172.0,
 Claude Code >= 2.1.334. Build cần Go >= 1.25; chạy binary không cần Go.
@@ -175,12 +196,14 @@ make test                  # Unit/race + subprocess E2E bằng fixture
 make vet
 make coverage              # Gộp coverage unit + subprocess từ build mới
 make release               # macOS arm64/amd64, Linux arm64/amd64, Windows amd64/arm64
+make package-check         # Tạo gói macOS Universal, giải nén và thử cài/gỡ offline
 # Lint tuỳ chọn, không nằm trong dependency của sản phẩm:
 GOBIN="$PWD/.tools" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.7.2
 make lint
 ```
 
-`dist/SHA256SUMS` chứa checksum. Không có CI/cloud upload hoặc API suy luận trong
+`dist/SHA256SUMS` chứa checksum binary; `dist/PACKAGE_SHA256SUMS` chứa checksum
+gói macOS. Không có CI/cloud upload hoặc API suy luận trong
 các test. Fixture OAuth là dữ liệu giả và **không** chứng minh OAuth/refresh thật.
 Xem [thiết kế](docs/DESIGN.md), [nghiên cứu](docs/RESEARCH.md),
 [bảo mật](docs/SECURITY.md) và [nghiệm thu](docs/ACCEPTANCE.md).

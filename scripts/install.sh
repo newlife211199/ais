@@ -2,7 +2,13 @@
 # Local-only installer. Does not download anything or modify native executables.
 set -eu
 umask 077
-binary=${1:-./dist/ais}
+script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
+if [ -x "$script_dir/ais" ]; then
+ default_binary=$script_dir/ais
+else
+ default_binary=./dist/ais
+fi
+binary=${1:-$default_binary}
 prefix=${AIS_INSTALL_DIR:-"$HOME/.local/share/ais"}
 case "$prefix" in /*) ;; *) echo 'AIS_INSTALL_DIR must be absolute' >&2; exit 1;; esac
 case "$prefix" in *'

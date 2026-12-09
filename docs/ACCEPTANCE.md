@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc3
+# Báo cáo nghiệm thu AIS 0.1.0-rc4
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -21,6 +21,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 - `ais ls`/`doctor` quét CLI AI đã biết trên PATH và app AI đã biết; tài khoản
   `agy2`–`agy6` cũ được liên kết bằng tên thư mục native, không sao chép token.
 - Binary macOS arm64/amd64, Linux arm64/amd64, Windows amd64/arm64; SHA256SUMS.
+- Gói macOS Universal `tar.gz` chứa binary Intel/ARM64, script cài/gỡ và hướng dẫn;
+  cài offline vào thư mục người dùng, không sửa startup file hay CLI gốc.
 
 ## Kiểm chứng tự động
 
@@ -38,6 +40,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
 | Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,3% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
+| Đóng gói macOS | Gói Universal được giải nén, kiểm tra hai kiến trúc, cài và gỡ offline trong HOME tạm; native CLI và dữ liệu tài khoản fixture còn nguyên |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
 Coverage của đường exec thành công không được Go flush trước thay thế process;
@@ -121,6 +124,7 @@ make vet
 make lint
 make coverage
 make release
+make package-check
 AIS_TEST_BINARY="$PWD/dist/ais-darwin-amd64" python3 tests/e2e.py
 ```
 

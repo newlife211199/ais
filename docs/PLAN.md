@@ -39,6 +39,7 @@ The current result is an RC, not completion of all original provider acceptance 
 
 - [x] Scan known AI CLIs on PATH and macOS app bundles in standard Applications folders.
 - [x] Link existing file-backed `agy2`–`agy6` accounts without copying credentials; verify native status.
+- [x] Package macOS Intel/ARM64 as one offline Universal archive with install/uninstall acceptance test.
 - [ ] Observe interactive onboarding completion and long-term native refresh.
 
 - [x] Inspect existing agy2/agy3 launchers and distinguish `--app_data_dir`

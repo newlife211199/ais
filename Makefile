@@ -1,5 +1,5 @@
-.PHONY: build test vet lint release clean coverage
-VERSION ?= 0.1.0-rc3
+.PHONY: build test vet lint release package package-check clean coverage
+VERSION ?= 0.1.0-rc4
 build:
 	go build -trimpath -ldflags='-s -w -X ais/internal/ais.Version=$(VERSION)' -o dist/ais ./cmd/ais
 test: build
@@ -12,6 +12,10 @@ lint:
 	.tools/golangci-lint run ./...
 release:
 	AIS_VERSION=$(VERSION) sh scripts/build.sh
+package: release
+	AIS_VERSION=$(VERSION) sh scripts/package.sh
+package-check: package
+	python3 tests/test_package.py
 clean:
 	rm -rf dist coverage.out test-results
 
