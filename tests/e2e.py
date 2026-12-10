@@ -259,10 +259,37 @@ class AISAcceptance(unittest.TestCase):
   self.run_ais('add','agy','agy2')
   before=self.state()
   result=self.run_ais('usage')
-  for item in ('google01','agy2','weekly 25.0%','weekly 75.0%','Gemini Models','CODEX','CLAUDE CODE'):
+  for item in ('google01','agy2','25.0%','75.0%','Gemini','5H LEFT','WEEK LEFT','CODEX','CLAUDE CODE'):
    self.assertIn(item,result.stdout)
   self.assertEqual(self.state(),before)
   self.assertEqual(token.read_text(),'EXISTING-FIXTURE-CREDENTIAL')
+
+ def test_usage_colors_tty_and_respects_no_color(self):
+  self.run_ais('add','agy','google01')
+  def tty_usage(extra):
+   master,slave=pty.openpty()
+   try:
+    p=subprocess.Popen([str(BINARY),'usage'],stdin=slave,stdout=slave,stderr=slave,env=dict(self.env,TERM='xterm-256color',**extra),cwd=self.base)
+    self.children.append(p)
+    output=b'';deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+     if select.select([master],[],[],0.1)[0]:
+      try:output+=os.read(master,4096)
+      except OSError:break
+     elif p.poll() is not None:break
+    self.assertEqual(p.wait(timeout=2),0)
+    return output
+   finally:
+    os.close(master)
+    if slave is not None:os.close(slave)
+  colored=tty_usage({})
+  self.assertIn(b'\x1b[1;34mAIS  USAGE',colored)
+  self.assertIn(b'\x1b[1;35m',colored)
+  self.assertIn(b'\x1b[1;32m',colored)
+  self.assertIn(b'google01 *',colored)
+  plain=tty_usage({'NO_COLOR':'1'})
+  self.assertNotIn(b'\x1b[',plain)
+  self.assertNotIn('\x1b[',self.run_ais('usage').stdout)
 
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']

@@ -139,7 +139,9 @@ func (a *app) usage(ctx context.Context) error {
 		return err
 	}
 	sortProfiles(st.Profiles)
-	if _, err := fmt.Fprintf(a.out, "AIS usage  •  started %s\n", time.Now().Format("2006-01-02 15:04 MST")); err != nil {
+	started := time.Now()
+	colored := a.usageColorEnabled()
+	if _, err := fmt.Fprintf(a.out, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST"))); err != nil {
 		return err
 	}
 	var agyProfiles []profile
@@ -148,7 +150,10 @@ func (a *app) usage(ctx context.Context) error {
 			agyProfiles = append(agyProfiles, profile)
 		}
 	}
-	if _, err := fmt.Fprintln(a.out, "\nANTIGRAVITY"); err != nil {
+	if _, err := fmt.Fprintf(a.out, "\n%s  %d accounts  %s\n", menuPaint(colored, "1;35", "ANTIGRAVITY"), len(agyProfiles), menuPaint(colored, "2", "* active")); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "1", "  ACCOUNT       MODEL           5H LEFT / RESET        WEEK LEFT / RESET")); err != nil {
 		return err
 	}
 	if len(agyProfiles) == 0 {
@@ -174,9 +179,6 @@ func (a *app) usage(ctx context.Context) error {
 	}
 	failed := false
 	for _, profile := range agyProfiles {
-		if _, err := fmt.Fprintf(a.out, "  %s\n", accountLabel(profile.Name, st.Active["agy"] == profile.Name)); err != nil {
-			return err
-		}
 		var groups []quotaGroup
 		var probeErr error
 		if setupError != nil {
@@ -187,33 +189,19 @@ func (a *app) usage(ctx context.Context) error {
 		}
 		if probeErr != nil {
 			failed = true
-			if _, err := fmt.Fprintln(a.out, "    unavailable (native quota check failed)"); err != nil {
+			if _, err := fmt.Fprint(a.out, usageProfileRows(profile.Name, st.Active["agy"] == profile.Name, nil, colored, started)); err != nil {
 				return err
 			}
 			continue
 		}
-		for _, group := range groups {
-			var line strings.Builder
-			fmt.Fprintf(&line, "    %s: ", group.Name)
-			for i, bucket := range group.Buckets {
-				if i > 0 {
-					line.WriteString(" · ")
-				}
-				reset := "reset ?"
-				if !bucket.ResetTime.IsZero() {
-					reset = "reset " + bucket.ResetTime.Local().Format("2006-01-02 15:04")
-				}
-				fmt.Fprintf(&line, "%s %.1f%% (%s)", bucket.Window, bucket.RemainingFraction*100, reset)
-			}
-			if _, err := fmt.Fprintln(a.out, line.String()); err != nil {
-				return err
-			}
+		if _, err := fmt.Fprint(a.out, usageProfileRows(profile.Name, st.Active["agy"] == profile.Name, groups, colored, started)); err != nil {
+			return err
 		}
 	}
-	if _, err := fmt.Fprintln(a.out, "\nCODEX\n  unavailable in AIS; check /status in Codex or Settings → Usage\n\nCLAUDE CODE\n  unavailable in AIS; check /usage after signing in"); err != nil {
+	if _, err := fmt.Fprintln(a.out, "\n"+menuPaint(colored, "1;34", "OTHER PROVIDERS")+"\n  CODEX        unavailable  ·  check /status or Settings > Usage\n  CLAUDE CODE  unavailable  ·  sign in, then /usage\n  OTHER AI     unavailable  ·  no usage adapter"); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, "\nOther detected AI: usage adapters unavailable. Quotas are provider-specific and are not added together."); err != nil {
+	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "2", "  — = reset time not reported by agy · quotas are provider-specific")); err != nil {
 		return err
 	}
 	if failed {

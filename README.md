@@ -17,11 +17,11 @@ nghiệm thu live.
 
 Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
 quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc8.tar.gz`.
+file phát hành là `dist/ais-macos-universal-0.1.0-rc9.tar.gz`.
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc8.tar.gz
-cd ais-macos-universal-0.1.0-rc8
+tar -xzf ais-macos-universal-0.1.0-rc9.tar.gz
+cd ais-macos-universal-0.1.0-rc9
 sh install.sh
 ```
 
@@ -85,7 +85,11 @@ số dạng văn bản; Windows tiếp tục dùng menu số trong bản thử n
 `ais usage` hỏi hạn mức trực tiếp từ CLI Antigravity chính thức cho **từng profile
 đã đăng ký**, kể cả `agy2`–`agy6` đã liên kết. Lệnh hiển thị phần trăm còn lại
 theo nhóm model và cửa sổ 5 giờ/tuần, cùng giờ đặt lại nếu CLI cung cấp. Lệnh
-có thể kết nối Google và để `agy` tự refresh phiên đăng nhập; AIS không lưu kết
+có bảng gọn cho từng tài khoản; trong Terminal có màu theo mức còn lại và dấu
+`*` ở tài khoản đang chọn. `NO_COLOR=1` hoặc chuyển output ra file sẽ dùng bảng
+không màu.
+
+Lệnh có thể kết nối Google và để `agy` tự refresh phiên đăng nhập; AIS không lưu kết
 quả, không chuyển tài khoản, không gửi prompt và không in token. Profile lỗi được
 ghi `unavailable` và lệnh trả mã lỗi. Codex, Claude Code và các AI khác hiện ghi
 rõ chưa có adapter usage trong AIS; số 0 không có nghĩa là hết hạn mức. Hạn mức

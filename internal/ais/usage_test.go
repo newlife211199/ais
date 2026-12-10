@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sampleAgyUsage = `{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.475,"reset_time":"2026-12-13T13:46:47Z"},{"name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.98}]},{"name":"Claude and GPT models","buckets":[{"name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1}]}]}}}`
@@ -74,13 +75,18 @@ printf '%s\n' '`+sampleAgyUsage+`'
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"google01", "google02", "active", "Gemini Models", "47.5%", "2026-12-13", "CODEX", "CLAUDE CODE", "unavailable"} {
+	for _, want := range []string{"google01", "google02", "* active", "Gemini", "47.5%", "12/13", "5H LEFT", "WEEK LEFT", "CODEX", "CLAUDE CODE", "unavailable"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("usage missing %q: %s", want, got)
 		}
 	}
-	if !strings.Contains(got, "Gemini Models: weekly 47.5%") || strings.Count(got, "\n") > 21 {
+	if strings.Count(got, "\n") > 18 {
 		t.Fatal("usage overview is too tall for a small terminal")
+	}
+	for _, line := range strings.Split(got, "\n") {
+		if len([]rune(line)) > 82 {
+			t.Fatalf("usage row wider than small terminal: %q", line)
+		}
 	}
 	after, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
 	if err != nil || string(after) != string(before) {
@@ -88,6 +94,43 @@ printf '%s\n' '`+sampleAgyUsage+`'
 	}
 	if err := a.run(context.Background(), []string{"usage", "extra"}); err == nil {
 		t.Fatal("usage accepted extra arguments")
+	}
+}
+
+func TestUsageRowsUseReadablePlainTableAndQuotaColors(t *testing.T) {
+	now := time.Date(2026, 12, 10, 11, 0, 0, 0, time.FixedZone("ICT", 7*3600))
+	groups := []quotaGroup{{Name: "Gemini Models", Buckets: []quotaBucket{
+		{Name: "Five Hour Limit Remaining", Window: "5h", RemainingFraction: 0.9, ResetTime: now.Add(2 * time.Hour)},
+		{Name: "Weekly Limit Remaining", Window: "weekly", RemainingFraction: 0.45, ResetTime: now.Add(3 * 24 * time.Hour)},
+	}}, {Name: "Claude and GPT models", Buckets: []quotaBucket{
+		{Name: "Five Hour Limit Remaining", Window: "5h", RemainingFraction: 0.1},
+	}}}
+	plain := usageProfileRows("agy2", true, groups, false, now)
+	for _, want := range []string{"agy2 *", "Gemini", "Claude / GPT", "90.0%", "45.0%", "10.0%", "13:00", "12/13 11:00", "—"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("plain table missing %q: %s", want, plain)
+		}
+	}
+	if strings.Contains(plain, "\x1b[") {
+		t.Fatal("plain table contains ANSI escapes")
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(plain, "\n"), "\n") {
+		if strings.HasSuffix(line, " ") {
+			t.Fatalf("usage row has trailing spaces: %q", line)
+		}
+	}
+	colored := usageProfileRows("agy2", true, groups, true, now)
+	for _, code := range []string{"\x1b[32m", "\x1b[33m", "\x1b[31m"} {
+		if !strings.Contains(colored, code) {
+			t.Fatalf("colored table missing %q", code)
+		}
+	}
+	if strings.Contains(colored, "\x1b[1;37m") {
+		t.Fatal("fixed bright white account text can disappear on light terminals")
+	}
+	longName := usageProfileRows("personal-account-2026", false, groups, true, now)
+	if !strings.Contains(longName, "personal-account-2026") || strings.Contains(longName, "\x1b[1;32mpersonal-account-2026") {
+		t.Fatal("long inactive account was hidden or marked active")
 	}
 }
 

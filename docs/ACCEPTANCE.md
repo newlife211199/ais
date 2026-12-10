@@ -1,7 +1,7 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc8
+# Báo cáo nghiệm thu AIS 0.1.0-rc9
 
-Ngày: **2026-12-10**, múi giờ Asia/Ho_Chi_Minh. Các mục không ghi RC8
-giữ nguyên bằng chứng từ RC7 ngày 2026-12-09.
+Ngày: **2026-12-10**, múi giờ Asia/Ho_Chi_Minh. Bằng chứng RC7 ngày
+2026-12-09 và RC8 được giữ theo nhãn từng mục.
 
 **Kết luận: có bản RC chạy được; chưa nghiệm thu đầy đủ toàn bộ yêu cầu gốc.**
 Không đánh đồng test fixture với OAuth thật hay cross-build với chạy thật.
@@ -23,7 +23,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
   background service, auto-rotation, quota API trực tiếp hay model request của AIS.
 - `ais usage` hỏi hạn mức bằng `agy usage --json` trên từng root Antigravity đã
   đăng ký; không đọc nội dung credential, không lưu quota, không đổi lựa chọn.
-  CLI native có thể liên hệ Google và tự refresh token.
+  CLI native có thể liên hệ Google và tự refresh token. RC9 dùng bảng gọn với
+  cột hạn mức 5 giờ/tuần, reset ngắn gọn, tô màu chỉ trên TTY và `NO_COLOR`.
 - Installer/uninstaller local, shell integration cho zsh/bash/POSIX PATH, tài liệu
   dọn dữ liệu/Keychain bằng native logout sau khi đóng mọi phiên.
 - `ais ls`/`doctor` quét CLI AI đã biết trên PATH và app AI đã biết; tài khoản
@@ -38,8 +39,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 20 kịch bản subprocess PASS với fixture CLI, gồm phím ↑/↓, màu/NO_COLOR, khôi phục Terminal, liên kết `agy2`, giữ token khi `rm` và usage nhiều profile |
-| E2E macOS Intel | 20 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 21 kịch bản subprocess PASS với fixture CLI, gồm phím ↑/↓, màu/NO_COLOR, khôi phục Terminal, liên kết `agy2`, giữ token khi `rm` và usage nhiều profile |
+| E2E macOS Intel | 21 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -47,10 +48,11 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,8% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 80,1% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 | Đóng gói macOS | Gói Universal được giải nén, kiểm tra hai kiến trúc, cài và gỡ offline trong HOME tạm; native CLI và dữ liệu tài khoản fixture còn nguyên |
 | Usage RC8 | Unit test parser JSON, dữ liệu lỗi và chặn native stderr chứa secret; E2E đọc managed và linked profile, state/token fixture không đổi |
+| Giao diện RC9 | Unit test bảng <=82 cột với dữ liệu mẫu, trạng thái active và ba màu mức quota; E2E TTY có ANSI, `NO_COLOR` và pipe không có ANSI |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
 Coverage của đường exec thành công không được Go flush trước thay thế process;
@@ -91,6 +93,10 @@ Antigravity agy 1.5.27.
   `google01`, `google02`), thoát mã 0; `state.json` giống byte trước/sau phép
   kiểm tra. Không kiểm chứng được usage Claude vì chưa có tài khoản; Codex và
   Claude chỉ hiển thị trạng thái chưa hỗ trợ, không nội suy từ API billing.
+- **Giao diện RC9:** binary đã cài đọc đủ bảy profile thật, thoát mã 0 và không
+  đổi `state.json`. Trên PTY với `TERM=xterm-256color` và không đặt `NO_COLOR`,
+  output có màu tiêu đề, provider và mức quota; khi đặt `NO_COLOR=1`, output
+  không có ANSI. Bảng thực tế hiển thị mỗi nhóm model trên một dòng.
 
 ## Dung lượng và tốc độ quan sát
 
