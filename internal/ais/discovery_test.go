@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -133,5 +134,65 @@ exit 41
 	st, err = a.s.read()
 	if err != nil || len(st.Profiles) != 1 {
 		t.Fatal("failed link changed registry", err)
+	}
+}
+
+func TestRenamedLinkedAgyStaysRegisteredInDoctorAndKeepsLink(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("agy adapter requires macOS")
+	}
+	a, out := testApp(t)
+	home := a.home
+	bin := t.TempDir()
+	native := filepath.Join(bin, "agy")
+	script := `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+if [ "$1" = --app_data_dir=antigravity-cli-2 ] && [ "$2" = models ]; then exit 0; fi
+exit 41
+`
+	put(t, native, script)
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(bin, "agy2")
+	put(t, wrapper, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-2 \"$@\"\n")
+	if err := os.Chmod(wrapper, 0700); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(home, ".gemini", "antigravity-cli-2", "antigravity-oauth-token")
+	put(t, token, "FIXTURE-ORIGINAL")
+	a.env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+	if err := a.run(context.Background(), []string{"add", "agy", "agy2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(context.Background(), []string{"rename", "agy", "agy2", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := st.find("agy", "work")
+	if !ok {
+		t.Fatal("renamed agy profile missing")
+	}
+	root, err := a.s.profileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, linkedDir, err := agyDataRoot(root, home)
+	if err != nil || linkedDir != "antigravity-cli-2" {
+		t.Fatalf("linked dir lost after rename: %q, %v", linkedDir, err)
+	}
+	out.Reset()
+	if err := a.run(context.Background(), []string{"doctor"}); err != nil {
+		t.Fatal(err)
+	}
+	doctorOut := out.String()
+	if !strings.Contains(doctorOut, "agy2") || !strings.Contains(doctorOut, "[AIS profile registered]") {
+		t.Fatalf("doctor did not recognize renamed linked agy2 slot: %s", doctorOut)
+	}
+	if strings.Contains(doctorOut, "ais add agy agy2") {
+		t.Fatalf("doctor suggested re-adding already registered renamed slot: %s", doctorOut)
 	}
 }

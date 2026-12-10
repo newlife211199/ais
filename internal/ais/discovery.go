@@ -136,8 +136,14 @@ func (a *app) printInstalled() error {
 	}
 	registered := map[string]bool{}
 	for _, profile := range st.Profiles {
-		if profile.Provider == "agy" {
-			registered[profile.Name] = true
+		if profile.Provider != "agy" {
+			continue
+		}
+		registered[profile.Name] = true
+		if root, err := a.s.profileRoot(profile); err == nil {
+			if _, linkedDir, err := agyDataRoot(root, a.home); err == nil && linkedDir != "" {
+				registered["agy"+strings.TrimPrefix(linkedDir, "antigravity-cli-")] = true
+			}
 		}
 	}
 	if _, err := fmt.Fprintf(a.out, "Installed AI detected (%d; PATH and Applications):\n", len(found)); err != nil {

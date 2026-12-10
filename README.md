@@ -54,6 +54,7 @@ PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
 ais                       # Menu chọn tài khoản bằng ↑/↓ hoặc số
 ais add                   # Chọn provider, đặt tên, OAuth chính thức
 ais ls                    # `ais list` cũng dùng được
+ais rename                # Đổi tên tài khoản đã có (`ais mv` cũng dùng được)
 ais rm                    # Chọn tài khoản để gỡ khỏi danh sách
 ais login                 # Đăng nhập lại trong vùng xác thực mới
 ais doctor                # Chẩn đoán local, không đọc/in token
@@ -96,7 +97,7 @@ rõ chưa có adapter usage trong AIS; số 0 không có nghĩa là hết hạn 
 gói đăng ký và chi phí API là hai loại dữ liệu khác nhau, không cộng chung.
 Nguồn dữ liệu: [lệnh `agy usage --json` chính thức](https://antigravity.google/docs/cli/commands/usage/).
 
-Các dạng không tương tác: `ais login codex work`, `ais rm claude max01`.
+Các dạng không tương tác: `ais login codex work`, `ais rename agy agy2 work`, `ais mv codex work office`, `ais rm claude max01`.
 Tên profile: 1–48 ký tự chữ thường, số, `-`, `_`; bắt đầu bằng chữ/số.
 `default` được dành riêng để trở về cấu hình gốc:
 
