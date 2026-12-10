@@ -75,7 +75,7 @@ printf '%s\n' '`+sampleAgyUsage+`'
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"google01", "google02", "* active", "Gemini", "47.5%", "12/13", "5H LEFT", "WEEK LEFT", "CODEX", "CLAUDE CODE", "unavailable"} {
+	for _, want := range []string{"google01", "google02", "* active", "Gemini", "47.5%", "12/13", "5H LEFT", "WEEK LEFT", "CODEX", "CLAUDE CODE", "unavailable", "──────────", "█████░░░░░", "██████████"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("usage missing %q: %s", want, got)
 		}
@@ -106,7 +106,7 @@ func TestUsageRowsUseReadablePlainTableAndQuotaColors(t *testing.T) {
 		{Name: "Five Hour Limit Remaining", Window: "5h", RemainingFraction: 0.1},
 	}}}
 	plain := usageProfileRows("agy2", true, groups, false, now)
-	for _, want := range []string{"agy2 *", "Gemini", "Claude / GPT", "90.0%", "45.0%", "10.0%", "13:00", "12/13 11:00", "—"} {
+	for _, want := range []string{"agy2 *", "Gemini", "Claude / GPT", "█████████░  90.0%", "█████░░░░░  45.0%", "█░░░░░░░░░  10.0%", "13:00", "12/13 11:00", "—"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("plain table missing %q: %s", want, plain)
 		}
@@ -157,5 +157,45 @@ func TestUsageFailureDoesNotExposeNativeOutput(t *testing.T) {
 	err := a.run(context.Background(), []string{"usage"})
 	if err == nil || strings.Contains(out.String()+err.Error(), "SECRET-CREDENTIAL") {
 		t.Fatalf("unsafe native failure: %v %s", err, out.String())
+	}
+}
+
+const sampleCodexUsage = `{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1796902315},"secondary":{"usedPercent":22,"windowDurationMins":10080,"resetsAt":1797429316}},"rateLimitsByLimitId":{"codex":{"limitId":"codex","limitName":null,"primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1796902315},"secondary":{"usedPercent":22,"windowDurationMins":10080,"resetsAt":1797429316}},"codex_spark":{"limitId":"codex_spark","limitName":"Codex Spark","primary":{"usedPercent":65,"windowDurationMins":300,"resetsAt":1796902315},"secondary":null}}}`
+
+func TestParseCodexUsageKeepsWindowsAndResets(t *testing.T) {
+	groups, err := parseCodexUsage([]byte(sampleCodexUsage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 2 || groups[0].Name != "Codex" || groups[1].Name != "Codex Spark" {
+		t.Fatalf("unexpected codex groups: %#v", groups)
+	}
+	if len(groups[0].Buckets) != 2 || groups[0].Buckets[0].Window != "5h" || groups[0].Buckets[0].RemainingFraction != 1 {
+		t.Fatalf("unexpected primary bucket: %#v", groups[0].Buckets)
+	}
+	if groups[0].Buckets[1].Window != "weekly" || groups[0].Buckets[1].RemainingFraction != 0.78 || groups[0].Buckets[1].ResetTime.Unix() != 1797429316 {
+		t.Fatalf("unexpected secondary bucket: %#v", groups[0].Buckets[1])
+	}
+	if len(groups[1].Buckets) != 1 || groups[1].Buckets[0].RemainingFraction != 0.35 {
+		t.Fatalf("unexpected spark bucket: %#v", groups[1].Buckets)
+	}
+
+	single, err := parseCodexUsage([]byte(`{"rateLimits":{"limitId":"codex","primary":{"usedPercent":40}}}`))
+	if err != nil || len(single) != 1 || single[0].Buckets[0].RemainingFraction != 0.6 || !single[0].Buckets[0].ResetTime.IsZero() {
+		t.Fatalf("fallback single rateLimits failed: %#v, %v", single, err)
+	}
+}
+
+func TestParseCodexUsageRejectsInvalidData(t *testing.T) {
+	for _, body := range []string{
+		`{}`,
+		`{"rateLimits":{"limitId":"codex"}}`,
+		`{"rateLimits":{"limitId":"codex","primary":{"usedPercent":-1}}}`,
+		`{"rateLimits":{"limitId":"codex","primary":{"usedPercent":101}}}`,
+		`{"rateLimits":{"limitId":"codex","primary":{"windowDurationMins":300}}}`,
+	} {
+		if _, err := parseCodexUsage([]byte(body)); err == nil {
+			t.Fatalf("accepted invalid codex usage: %s", body)
+		}
 	}
 }

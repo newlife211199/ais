@@ -1,6 +1,7 @@
 package ais
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -133,6 +135,231 @@ func (a *app) agyUsage(ctx context.Context, p adapter, native string, profile pr
 	return parseAgyUsage(output.Bytes())
 }
 
+type codexRateLimitWindow struct {
+	ResetsAt           *int64 `json:"resetsAt"`
+	UsedPercent        *int   `json:"usedPercent"`
+	WindowDurationMins *int64 `json:"windowDurationMins"`
+}
+
+type codexRateLimitSnapshot struct {
+	LimitID   *string               `json:"limitId"`
+	LimitName *string               `json:"limitName"`
+	Primary   *codexRateLimitWindow `json:"primary"`
+	Secondary *codexRateLimitWindow `json:"secondary"`
+}
+
+func parseCodexWindow(window *codexRateLimitWindow, defaultName string) (quotaBucket, bool, error) {
+	if window == nil {
+		return quotaBucket{}, false, nil
+	}
+	if window.UsedPercent == nil || *window.UsedPercent < 0 || *window.UsedPercent > 100 {
+		return quotaBucket{}, false, errors.New("native Codex quota format unavailable")
+	}
+	name := defaultName
+	if window.WindowDurationMins != nil {
+		switch {
+		case *window.WindowDurationMins <= 360:
+			name = "5h"
+		case *window.WindowDurationMins >= 1440:
+			name = "weekly"
+		default:
+			return quotaBucket{}, false, nil
+		}
+	}
+	bucket := quotaBucket{
+		Name:              name,
+		Window:            name,
+		RemainingFraction: float64(100-*window.UsedPercent) / 100.0,
+	}
+	if window.ResetsAt != nil && *window.ResetsAt > 0 {
+		bucket.ResetTime = time.Unix(*window.ResetsAt, 0)
+	}
+	return bucket, true, nil
+}
+
+func parseCodexSnapshot(fallbackID string, snap codexRateLimitSnapshot) (quotaGroup, error) {
+	label := ""
+	if snap.LimitName != nil {
+		label = cleanQuotaLabel(strings.TrimSpace(*snap.LimitName))
+	}
+	if label == "" {
+		id := fallbackID
+		if snap.LimitID != nil && strings.TrimSpace(*snap.LimitID) != "" {
+			id = strings.TrimSpace(*snap.LimitID)
+		}
+		if id == "" || id == "codex" {
+			label = "Codex"
+		} else {
+			label = cleanQuotaLabel(id)
+		}
+	}
+	var buckets []quotaBucket
+	for _, entry := range []struct {
+		window *codexRateLimitWindow
+		name   string
+	}{
+		{snap.Primary, "5h"},
+		{snap.Secondary, "weekly"},
+	} {
+		bucket, ok, err := parseCodexWindow(entry.window, entry.name)
+		if err != nil {
+			return quotaGroup{}, err
+		}
+		if ok {
+			buckets = append(buckets, bucket)
+		}
+	}
+	if len(buckets) == 0 {
+		return quotaGroup{}, errors.New("native Codex quota format unavailable")
+	}
+	return quotaGroup{Name: label, Buckets: buckets}, nil
+}
+
+func parseCodexUsage(body []byte) ([]quotaGroup, error) {
+	var raw struct {
+		RateLimits          *codexRateLimitSnapshot           `json:"rateLimits"`
+		RateLimitsByLimitID map[string]codexRateLimitSnapshot `json:"rateLimitsByLimitId"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, errors.New("native Codex quota format unavailable")
+	}
+	if len(raw.RateLimitsByLimitID) > 0 {
+		if len(raw.RateLimitsByLimitID) > 16 {
+			return nil, errors.New("native Codex quota format unavailable")
+		}
+		keys := make([]string, 0, len(raw.RateLimitsByLimitID))
+		for k := range raw.RateLimitsByLimitID {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			if keys[i] == "codex" {
+				return true
+			}
+			if keys[j] == "codex" {
+				return false
+			}
+			return keys[i] < keys[j]
+		})
+		groups := make([]quotaGroup, 0, len(keys))
+		for _, k := range keys {
+			group, err := parseCodexSnapshot(k, raw.RateLimitsByLimitID[k])
+			if err != nil {
+				return nil, err
+			}
+			groups = append(groups, group)
+		}
+		return groups, nil
+	}
+	if raw.RateLimits == nil {
+		return nil, errors.New("native Codex quota format unavailable")
+	}
+	group, err := parseCodexSnapshot("codex", *raw.RateLimits)
+	if err != nil {
+		return nil, err
+	}
+	return []quotaGroup{group}, nil
+}
+
+func readCodexRPCResponse(reader *bufio.Reader, targetID int, remaining *int) (json.RawMessage, error) {
+	for {
+		line, err := reader.ReadBytes('\n')
+		*remaining -= len(line)
+		if *remaining < 0 {
+			return nil, errors.New("native quota output too large")
+		}
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > 0 {
+			var msg struct {
+				ID     *int            `json:"id"`
+				Result json.RawMessage `json:"result"`
+				Error  *struct {
+					Code    int    `json:"code"`
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if json.Unmarshal(trimmed, &msg) == nil && msg.ID != nil && *msg.ID == targetID {
+				if msg.Error != nil {
+					return nil, errors.New("native usage check failed")
+				}
+				return msg.Result, nil
+			}
+		}
+		if err != nil {
+			return nil, errors.New("native usage check failed")
+		}
+	}
+}
+
+func (a *app) codexUsage(ctx context.Context, p adapter, native, root string) ([]quotaGroup, error) {
+	if err := p.checkSettings(root); err != nil {
+		return nil, err
+	}
+	env, err := p.environment(a.env, root)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, native, "app-server", "--stdio")
+	command.Env = env
+	command.Stderr = io.Discard // Native errors can contain account or credential details.
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := command.Start(); err != nil {
+		return nil, errors.New("native usage check failed")
+	}
+	writeRPC := func(payload any) error {
+		b, e := json.Marshal(payload)
+		if e != nil {
+			return e
+		}
+		b = append(b, '\n')
+		_, e = stdin.Write(b)
+		return e
+	}
+	var result json.RawMessage
+	var rpcErr error
+	reader := bufio.NewReader(stdout)
+	remaining := 1 << 20
+	if err := writeRPC(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+		"params": map[string]any{
+			"clientInfo": map[string]string{
+				"name":    "ais",
+				"version": Version,
+			},
+		},
+	}); err != nil {
+		rpcErr = errors.New("native usage check failed")
+	} else if _, err := readCodexRPCResponse(reader, 1, &remaining); err != nil {
+		rpcErr = err
+	} else if err := writeRPC(map[string]any{"jsonrpc": "2.0", "method": "initialized"}); err != nil {
+		rpcErr = errors.New("native usage check failed")
+	} else if err := writeRPC(map[string]any{"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read", "params": map[string]any{}}); err != nil {
+		rpcErr = errors.New("native usage check failed")
+	} else {
+		result, rpcErr = readCodexRPCResponse(reader, 2, &remaining)
+	}
+	_ = stdin.Close()
+	if rpcErr != nil {
+		cancel()
+		_ = command.Wait()
+		return nil, rpcErr
+	}
+	if err := command.Wait(); err != nil {
+		return nil, errors.New("native usage check failed")
+	}
+	return parseCodexUsage(result)
+}
+
 func (a *app) usage(ctx context.Context) error {
 	st, err := a.s.read()
 	if err != nil {
@@ -153,7 +380,7 @@ func (a *app) usage(ctx context.Context) error {
 	if _, err := fmt.Fprintf(a.out, "\n%s  %d accounts  %s\n", menuPaint(colored, "1;35", "ANTIGRAVITY"), len(agyProfiles), menuPaint(colored, "2", "* active")); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "1", "  ACCOUNT       MODEL           5H LEFT / RESET        WEEK LEFT / RESET")); err != nil {
+	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "1", "  ACCOUNT / MODEL   5H LEFT / RESET            WEEK LEFT / RESET")); err != nil {
 		return err
 	}
 	if len(agyProfiles) == 0 {
@@ -178,7 +405,12 @@ func (a *app) usage(ctx context.Context) error {
 		}
 	}
 	failed := false
-	for _, profile := range agyProfiles {
+	for i, profile := range agyProfiles {
+		if i > 0 {
+			if _, err := fmt.Fprint(a.out, usageSeparator(colored)); err != nil {
+				return err
+			}
+		}
 		var groups []quotaGroup
 		var probeErr error
 		if setupError != nil {
