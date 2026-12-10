@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VERSION = "0.1.0-rc4"
+VERSION = "0.1.0-rc5"
 ARCHIVE = ROOT / "dist" / f"ais-macos-universal-{VERSION}.tar.gz"
 
 
@@ -52,12 +52,16 @@ class PackageAcceptance(unittest.TestCase):
             data.mkdir()
             (data / "keep").write_text("account data")
             prefix = home / "ais install"
-            env = dict(os.environ, HOME=str(home), AIS_INSTALL_DIR=str(prefix))
+            rc = home / ".zshrc"
+            rc.write_text("export AIS_USER_SENTINEL=1\n")
+            env = dict(os.environ, HOME=str(home), AIS_INSTALL_DIR=str(prefix), SHELL="/bin/zsh")
             subprocess.run(["sh", str(bundle / "install.sh")], cwd=tmp, env=env, check=True, capture_output=True)
+            self.assertEqual(rc.read_text().count("AIS_MANAGED_PATH"), 1)
             self.assertEqual(subprocess.check_output([str(prefix / "bin/ais"), "--version"], env=env, text=True).strip(), f"ais {VERSION}")
             for name in ("codex", "claude", "agy"):
                 self.assertEqual((prefix / "bin" / name).readlink(), pathlib.Path("ais"))
             subprocess.run(["sh", str(bundle / "uninstall.sh")], cwd=tmp, env=env, check=True, capture_output=True)
+            self.assertEqual(rc.read_text(), "export AIS_USER_SENTINEL=1\n")
             self.assertFalse((prefix / "bin/ais").exists())
             self.assertEqual(native.read_bytes(), before)
             self.assertEqual((data / "keep").read_text(), "account data")

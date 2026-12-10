@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc4
+# Báo cáo nghiệm thu AIS 0.1.0-rc5
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -22,7 +22,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
   `agy2`–`agy6` cũ được liên kết bằng tên thư mục native, không sao chép token.
 - Binary macOS arm64/amd64, Linux arm64/amd64, Windows amd64/arm64; SHA256SUMS.
 - Gói macOS Universal `tar.gz` chứa binary Intel/ARM64, script cài/gỡ và hướng dẫn;
-  cài offline vào thư mục người dùng, không sửa startup file hay CLI gốc.
+  cài offline vào thư mục người dùng và tự thêm một dòng AIS vào shell startup.
+  Gỡ cài đặt xóa dòng này, giữ nguyên các dòng khác và CLI gốc.
 
 ## Kiểm chứng tự động
 

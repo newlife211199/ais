@@ -17,22 +17,20 @@ nghiệm thu live.
 
 Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
 quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc4.tar.gz`.
+file phát hành là `dist/ais-macos-universal-0.1.0-rc5.tar.gz`.
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc4.tar.gz
-cd ais-macos-universal-0.1.0-rc4
+tar -xzf ais-macos-universal-0.1.0-rc5.tar.gz
+cd ais-macos-universal-0.1.0-rc5
 sh install.sh
-. "$HOME/.local/share/ais/env.sh"
-ais doctor
 ```
 
 Script cài lấy binary ngay trong gói, giữ nguyên CLI gốc và dữ liệu tài khoản.
-Để kích hoạt AIS tự động trong terminal mới, thêm dòng source được in sau khi cài
-vào `~/.zshrc` hoặc `~/.bashrc`. Gỡ phần tích hợp bằng `sh uninstall.sh` từ thư mục
-đã giải nén. Bộ cài không tự sửa shell startup file; dữ liệu `~/.ais` được giữ lại
-khi gỡ để tránh ảnh hưởng phiên đang chạy. Gói local này chưa được Apple ký hoặc
-notarize.
+**Mở Terminal mới** rồi chạy `ais doctor`. Bộ cài tự thêm một dòng có đánh dấu
+vào `~/.zshrc` (hoặc startup file của bash); không cần tự chạy `source`.
+Gỡ bằng `sh uninstall.sh` từ thư mục đã giải nén; script xóa đúng dòng AIS đã
+thêm. Dữ liệu `~/.ais` được giữ lại để tránh ảnh hưởng phiên đang chạy. Gói local
+này chưa được Apple ký hoặc notarize.
 
 ## Cài đặt từ source trên macOS / Linux
 
@@ -42,16 +40,10 @@ Claude Code >= 2.1.334. Build cần Go >= 1.25; chạy binary không cần Go.
 ```sh
 make build
 sh scripts/install.sh ./dist/ais
-. "$HOME/.local/share/ais/env.sh"
 ```
 
-Để sử dụng trong terminal mới, thêm đúng một dòng vào `~/.zshrc` hoặc `~/.bashrc`:
-
-```sh
-[ ! -f "$HOME/.local/share/ais/env.sh" ] || . "$HOME/.local/share/ais/env.sh"
-```
-
-Installer không sửa startup file, executable gốc hay tài khoản mặc định. Có thể
+Mở Terminal mới để dùng `ais`. Installer tự cấu hình shell startup, không sửa
+executable gốc hay tài khoản mặc định. Có thể
 đổi thư mục cài bằng `AIS_INSTALL_DIR=/absolute/path`. Nếu đã có alias/function
 trùng tên, kiểm tra `type -a ais codex claude agy`: alias/function có thể chạy trước
 PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
@@ -165,7 +157,7 @@ ais agy default
 sh scripts/uninstall.sh
 ```
 
-Xóa dòng source AIS khỏi startup file, mở terminal mới (hoặc `hash -r`/`rehash`).
+Uninstaller tự xóa dòng AIS trong startup file; mở terminal mới sau khi gỡ.
 Executable và cấu hình native gốc chưa từng bị thay thế nên không cần phục hồi bản
 backup. Uninstaller giữ `~/.ais` để tránh làm hỏng phiên đang chạy.
 

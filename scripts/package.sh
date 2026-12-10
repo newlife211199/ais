@@ -3,7 +3,7 @@
 set -eu
 umask 022
 cd "$(dirname "$0")/.."
-version=${AIS_VERSION:-0.1.0-rc4}
+version=${AIS_VERSION:-0.1.0-rc5}
 name=ais-macos-universal-$version
 for arch in arm64 amd64; do
  [ -x "dist/ais-darwin-$arch" ] || { echo "Missing dist/ais-darwin-$arch; run make release first." >&2; exit 1; }
@@ -21,11 +21,8 @@ AIS $version — macOS Intel and Apple Silicon
 Install (no Go, admin rights, network or account migration required):
   sh install.sh
 
-Activate in this terminal:
-  . "\$HOME/.local/share/ais/env.sh"
-
-To activate in future terminals, add this line to ~/.zshrc or ~/.bashrc:
-  [ ! -f "\$HOME/.local/share/ais/env.sh" ] || . "\$HOME/.local/share/ais/env.sh"
+Open a new Terminal window after installation. AIS is added to your shell
+startup file automatically; no source command is needed.
 
 Check:
   ais doctor
