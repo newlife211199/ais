@@ -401,8 +401,11 @@ func TestUsageSkeletonAndProgressRenderers(t *testing.T) {
 		t.Fatalf("renderUsageDocument missing mixed done/pending states: %s", doc)
 	}
 	prog := renderUsageProgress(now, false, agyTargets, agyResults, nil, nil)
-	if !strings.Contains(prog, "ANTIGRAVITY  1/2") || !strings.Contains(prog, "done") || !strings.Contains(prog, "checking...") {
+	if !strings.Contains(prog, "ANTIGRAVITY  1/2") || !strings.Contains(prog, "90.0%") || !strings.Contains(prog, "checking...") {
 		t.Fatalf("renderUsageProgress unexpected: %s", prog)
+	}
+	if strings.Contains(prog, "done") {
+		t.Fatalf("renderUsageProgress should show real quota values instead of generic done: %s", prog)
 	}
 }
 
