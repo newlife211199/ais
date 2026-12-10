@@ -98,10 +98,30 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 					problems++
 				}
 			}
+			effectiveRoot := root
+			if id == "codex" {
+				resolvedRoot, linked, linkErr := codexDataRoot(root, a.s.root)
+				if linkErr != nil {
+					if _, err := fmt.Fprintf(a.out, "FAIL codex / %s: invalid linked directory\n", profile.Name); err != nil {
+						return err
+					}
+					problems++
+					continue
+				}
+				if linked {
+					if e = privatePath(filepath.Join(resolvedRoot, "auth.json"), false); e != nil {
+						if _, err := fmt.Fprintf(a.out, "FAIL codex / %s: unsafe or missing linked auth.json\n", profile.Name); err != nil {
+							return err
+						}
+						problems++
+					}
+				}
+				effectiveRoot = resolvedRoot
+			}
 			if id == "agy" {
-				env, e := p.environment(a.env, root)
+				env, e := p.environment(a.env, effectiveRoot)
 				if e == nil {
-					credential, pathErr := p.credentialPath(root, env)
+					credential, pathErr := p.credentialPath(effectiveRoot, env)
 					if pathErr != nil || privatePath(credential, false) != nil {
 						if _, err := fmt.Fprintf(a.out, "FAIL agy / %s: native credential file unavailable or unsafe\n", profile.Name); err != nil {
 							return err
@@ -111,7 +131,7 @@ func (a *app) doctor(ctx context.Context, auth bool) error {
 				}
 			}
 			if auth {
-				env, e := p.environment(a.env, root)
+				env, e := p.environment(a.env, effectiveRoot)
 				if e != nil {
 					problems++
 					continue

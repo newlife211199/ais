@@ -259,3 +259,54 @@ func TestDiscoverAccountsFindsArbitraryCodexAndAgyWithoutNameRegex(t *testing.T)
 		t.Fatalf("unexpected custom agy discovery: %#v", acc)
 	}
 }
+
+func TestLinkArbitraryAgyDirectoryAndDoctorReport(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("agy adapter requires macOS")
+	}
+	a, out := testApp(t)
+	home := a.home
+	bin := t.TempDir()
+	native := filepath.Join(bin, "agy")
+	script := `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+if [ "$1" = --app_data_dir=my-custom-agy ] && [ "$2" = models ]; then exit 0; fi
+exit 41
+`
+	put(t, native, script)
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	agyCustom := filepath.Join(home, ".gemini", "my-custom-agy")
+	if err := os.MkdirAll(agyCustom, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(agyCustom, "antigravity-oauth-token"), "FIXTURE-CUSTOM-AGY")
+	a.env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+	if err := a.run(context.Background(), []string{"add", "agy", "custom_profile", "--from", agyCustom}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := st.find("agy", "custom_profile")
+	if !ok {
+		t.Fatal("custom_profile not registered")
+	}
+	root, err := a.s.profileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, linkedDir, err := agyDataRoot(root, home)
+	if err != nil || linkedDir != "my-custom-agy" {
+		t.Fatalf("agyDataRoot = %q, %v", linkedDir, err)
+	}
+	out.Reset()
+	if err := a.run(context.Background(), []string{"doctor"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "AIS profile registered as custom_profile") {
+		t.Fatalf("doctor did not show registered discovered agy account: %s", out.String())
+	}
+}

@@ -112,6 +112,12 @@ func launch(s *store, name string) int {
 		if err != nil {
 			return report(err)
 		}
+		if name == "codex" {
+			root, _, err = codexDataRoot(root, s.root)
+			if err != nil {
+				return report(err)
+			}
+		}
 	}
 	if err := p.checkSettings(root); err != nil {
 		return report(err)

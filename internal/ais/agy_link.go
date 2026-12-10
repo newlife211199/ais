@@ -14,15 +14,26 @@ type agyLink struct {
 	AppDataDir string `json:"app_data_dir"`
 }
 
-func writeAgyLink(root, slot string) error {
-	if !agySlotPattern.MatchString(slot) {
-		return errors.New("invalid native agy slot")
+func validAgyAppDataDir(rel string) bool {
+	return rel != "" && rel != "." && rel != ".." && rel != "antigravity-cli" && filepath.Base(rel) == rel && !strings.ContainsAny(rel, `/\`)
+}
+
+func writeAgyLinkDir(root, appDataDir string) error {
+	if !validAgyAppDataDir(appDataDir) {
+		return errors.New("invalid native agy app_data_dir")
 	}
-	b, err := json.Marshal(agyLink{AppDataDir: "antigravity-cli-" + strings.TrimPrefix(slot, "agy")})
+	b, err := json.Marshal(agyLink{AppDataDir: appDataDir})
 	if err != nil {
 		return err
 	}
 	return atomicWrite(filepath.Join(root, agyLinkFile), b)
+}
+
+func writeAgyLink(root, slot string) error {
+	if !agySlotPattern.MatchString(slot) {
+		return errors.New("invalid native agy slot")
+	}
+	return writeAgyLinkDir(root, "antigravity-cli-"+strings.TrimPrefix(slot, "agy"))
 }
 func agyDataRoot(root, home string) (string, string, error) {
 	path := filepath.Join(root, agyLinkFile)
@@ -42,8 +53,7 @@ func agyDataRoot(root, home string) (string, string, error) {
 	if err := json.Unmarshal(b, &link); err != nil {
 		return "", "", errors.New("invalid native agy link metadata")
 	}
-	slot := "agy" + strings.TrimPrefix(link.AppDataDir, "antigravity-cli-")
-	if !agySlotPattern.MatchString(slot) || link.AppDataDir != "antigravity-cli-"+strings.TrimPrefix(slot, "agy") {
+	if !validAgyAppDataDir(link.AppDataDir) {
 		return "", "", errors.New("invalid native agy link target")
 	}
 	target := filepath.Join(home, ".gemini", link.AppDataDir)

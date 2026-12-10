@@ -138,6 +138,45 @@ func (a *app) installed() []discoveredAI {
 	self, _ := os.Executable()
 	return scanInstalled(a.home, envValue(a.env, "PATH"), self)
 }
+func (a *app) discoveredAccounts() []discoveredAccount {
+	self, _ := os.Executable()
+	return discoverAccounts(a.home, envValue(a.env, "PATH"), self)
+}
+func (a *app) registeredAccountPaths(st state) map[string]string {
+	out := map[string]string{}
+	for _, prof := range st.Profiles {
+		root, err := a.s.profileRoot(prof)
+		if err != nil {
+			continue
+		}
+		effective := root
+		switch prof.Provider {
+		case "agy":
+			if data, _, err := agyDataRoot(root, a.home); err == nil {
+				effective = data
+			}
+		case "codex":
+			if data, _, err := codexDataRoot(root, a.s.root); err == nil {
+				effective = data
+			}
+		}
+		out[prof.Provider+"\x00"+canonicalDir(effective)] = prof.Name
+	}
+	return out
+}
+func (a *app) unlinkedAccounts(st state, provider string) []discoveredAccount {
+	regPaths := a.registeredAccountPaths(st)
+	var out []discoveredAccount
+	for _, acc := range a.discoveredAccounts() {
+		if provider != "" && acc.Provider != provider {
+			continue
+		}
+		if _, exists := regPaths[acc.Provider+"\x00"+canonicalDir(acc.DataDir)]; !exists {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
 func (a *app) printInstalled() error {
 	found := a.installed()
 	st, err := a.s.read()
@@ -168,6 +207,25 @@ func (a *app) printInstalled() error {
 		}
 		if _, err := fmt.Fprintf(a.out, "  %-3s %-17s [%s] %s\n", item.Kind, item.Name, status, item.Path); err != nil {
 			return err
+		}
+	}
+	accounts := a.discoveredAccounts()
+	if len(accounts) > 0 {
+		regPaths := a.registeredAccountPaths(st)
+		if _, err := fmt.Fprintf(a.out, "Discovered accounts (%d):\n", len(accounts)); err != nil {
+			return err
+		}
+		for _, acc := range accounts {
+			status := "existing account; ais add " + acc.Provider + " " + acc.SuggestedName + " --from " + acc.DataDir
+			if regName, ok := regPaths[acc.Provider+"\x00"+canonicalDir(acc.DataDir)]; ok {
+				status = "AIS profile registered as " + regName
+			}
+			if !acc.PermissionOK {
+				status += "; chmod 700 recommended"
+			}
+			if _, err := fmt.Fprintf(a.out, "  %-6s %-17s [%s] %s\n", acc.Provider, acc.SuggestedName, status, acc.DataDir); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

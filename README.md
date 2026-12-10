@@ -72,6 +72,7 @@ ais add agy google01
 ais agy google01
 ais add agy agy2          # Liên kết launcher agy2 cũ, không chép token
 ais agy agy2              # Chuyển sang tài khoản cũ đã liên kết
+ais add codex acc2 --from ~/.codex-account-b  # Liên kết thư mục CODEX_HOME có sẵn
 
 codex                     # CLI gốc, nguyên argv/terminal/cwd/exit status
 claude

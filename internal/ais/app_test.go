@@ -388,3 +388,100 @@ func TestRenameValidationErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkExternalCodexAndCustomAgyUnderAnyName(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	bin := t.TempDir()
+	put(t, filepath.Join(bin, "codex"), `#!/bin/sh
+if [ "$1" = --version ]; then echo codex-cli 0.172.0; exit 0; fi
+if [ "$1" = login ] && [ "$2" = status ]; then
+  if [ -f "$CODEX_HOME/auth.json" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+  exit 1
+fi
+exit 1
+`)
+	if err := os.Chmod(filepath.Join(bin, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	extCodex := filepath.Join(a.home, ".codex-account-b")
+	if err := os.MkdirAll(extCodex, 0755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(extCodex, "auth.json"), "FIXTURE-CODEX-SECRET")
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	a.login = func(context.Context, adapter, string, []string) error {
+		t.Fatal("linking external codex account must not invoke OAuth")
+		return nil
+	}
+
+	if err := a.run(ctx, []string{"add", "codex", "client_b", "--from", extCodex}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := st.find("codex", "client_b")
+	if !ok {
+		t.Fatal("linked codex profile not saved")
+	}
+	root, err := a.s.profileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "auth.json")); !os.IsNotExist(err) {
+		t.Fatal("linked codex profile copied auth.json into AIS")
+	}
+	resolved, linked, err := codexDataRoot(root, a.s.root)
+	if err != nil || !linked || resolved != canonicalDir(extCodex) {
+		t.Fatalf("codexDataRoot = (%q, %v, %v), want %q", resolved, linked, err, canonicalDir(extCodex))
+	}
+
+	if err := a.run(ctx, []string{"rm", "codex", "client_b"}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(extCodex, "auth.json")); err != nil || string(b) != "FIXTURE-CODEX-SECRET" {
+		t.Fatal("rm modified external codex credential")
+	}
+}
+
+func TestAddInteractiveLinksDiscoveredCodexAccount(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	bin := t.TempDir()
+	put(t, filepath.Join(bin, "codex"), `#!/bin/sh
+if [ "$1" = --version ]; then echo codex-cli 0.172.0; exit 0; fi
+if [ "$1" = login ] && [ "$2" = status ]; then
+  if [ -f "$CODEX_HOME/auth.json" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+  exit 1
+fi
+exit 1
+`)
+	if err := os.Chmod(filepath.Join(bin, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	extCodex := filepath.Join(a.home, ".codex-account-3")
+	if err := os.MkdirAll(extCodex, 0755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(extCodex, "auth.json"), "FIXTURE-CODEX-3")
+	put(t, filepath.Join(a.home, ".zshrc"), "alias codex3='CODEX_HOME=\"$HOME/.codex-account-3\" codex'\n")
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	a.login = func(context.Context, adapter, string, []string) error {
+		t.Fatal("interactive link must not invoke OAuth")
+		return nil
+	}
+	// 1 = codex, 1 = Link existing: codex3 (...), empty enter = accept suggested name "codex3"
+	a.in = strings.NewReader("1\n1\n\n")
+	if err := a.run(ctx, []string{"add"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.find("codex", "codex3"); !ok {
+		t.Fatalf("interactive link did not save codex3: %+v", st.Profiles)
+	}
+}

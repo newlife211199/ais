@@ -19,6 +19,7 @@ const help = `AIS — AI Switch
 
   ais                       Select an account (arrow keys or number)
   ais add [provider name]    Add via official OAuth login
+  ais add <p> <name> --from <dir>  Link an existing external account without copying tokens
   ais ls (or ais list)      List profiles and selection
   ais rename [provider old new]  Rename an account (alias: mv)
   ais rm [provider name]     Remove from selection; retain session data
@@ -116,11 +117,13 @@ func (a *app) choose(ctx context.Context, options []string) (int, error) {
 	return n, err
 }
 func (a *app) accountCommand(ctx context.Context, args []string) error {
-	if len(args) != 1 && len(args) != 3 {
+	if len(args) != 1 && len(args) != 3 && !(args[0] == "add" && len(args) == 5 && args[3] == "--from") {
 		return fmt.Errorf("usage: ais %s [provider name]", args[0])
 	}
-	var provider, name string
-	if len(args) == 3 {
+	var provider, name, fromDir string
+	if len(args) == 5 {
+		provider, name, fromDir = args[1], args[2], expandHomeRef(a.home, args[4])
+	} else if len(args) == 3 {
 		provider, name = args[1], args[2]
 	} else if args[0] == "add" {
 		providers := []string{"codex", "claude", "agy"}
@@ -136,10 +139,44 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 		if err := p.supported(); err != nil {
 			return err
 		}
-		var errName error
-		name, errName = a.line("Profile name (lowercase letters, numbers, - or _): ")
-		if errName != nil {
-			return errName
+		st, err := a.s.read()
+		if err != nil {
+			return err
+		}
+		unlinked := a.unlinkedAccounts(st, provider)
+		if len(unlinked) > 0 {
+			options := make([]string, 0, len(unlinked)+1)
+			for _, acc := range unlinked {
+				options = append(options, fmt.Sprintf("Link existing: %s (%s)", acc.SuggestedName, acc.DataDir))
+			}
+			options = append(options, "Sign in new account (official OAuth)")
+			choice, errChoice := a.choose(ctx, options)
+			if errChoice != nil {
+				if errors.Is(errChoice, errMenuCancelled) {
+					return nil
+				}
+				return errChoice
+			}
+			if choice < len(unlinked) {
+				acc := unlinked[choice]
+				fromDir = acc.DataDir
+				entered, errName := a.line(fmt.Sprintf("Profile name [%s]: ", acc.SuggestedName))
+				if errName != nil {
+					return errName
+				}
+				if entered == "" {
+					name = acc.SuggestedName
+				} else {
+					name = entered
+				}
+			}
+		}
+		if name == "" && fromDir == "" {
+			var errName error
+			name, errName = a.line("Profile name (lowercase letters, numbers, - or _): ")
+			if errName != nil {
+				return errName
+			}
 		}
 	} else {
 		var cancelled bool
@@ -162,9 +199,53 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 	if err = p.supported(); err != nil {
 		return err
 	}
-	return a.addOrLogin(ctx, p, name, args[0] == "login")
+	return a.addOrLogin(ctx, p, name, args[0] == "login", fromDir)
 }
-func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bool) error {
+func (a *app) verifyLinkedAccount(ctx context.Context, p adapter, root, label string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	native, err := findNative(p.id, envValue(a.env, "PATH"), self)
+	if err != nil {
+		return err
+	}
+	if err := p.checkVersion(ctx, native); err != nil {
+		return err
+	}
+	effectiveRoot := root
+	if p.id == "agy" {
+		env, envErr := p.environment(a.env, root)
+		if envErr != nil {
+			return envErr
+		}
+		credential, credErr := p.credentialPath(root, env)
+		if credErr != nil {
+			return credErr
+		}
+		if credErr := p.checkSettings(filepath.Dir(credential)); credErr != nil {
+			return credErr
+		}
+	} else if p.id == "codex" {
+		resolved, _, linkErr := codexDataRoot(root, a.s.root)
+		if linkErr != nil {
+			return linkErr
+		}
+		effectiveRoot = resolved
+	}
+	env, err := p.environment(a.env, effectiveRoot)
+	if err != nil {
+		return err
+	}
+	if !p.loggedIn(ctx, native, env) {
+		return fmt.Errorf("native %s account could not be verified; no profile was registered", p.id)
+	}
+	if _, err := fmt.Fprintf(a.errOut, "Linking existing %s account %s without copying credentials.\n", p.id, label); err != nil {
+		return err
+	}
+	return nil
+}
+func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bool, fromDir string) error {
 	st, err := a.s.read()
 	if err != nil {
 		return err
@@ -175,6 +256,9 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 	}
 	if !relogin && exists {
 		return errors.New("profile already exists; use ais login")
+	}
+	if fromDir != "" && p.id != "codex" && p.id != "agy" {
+		return errors.New("--from linking is supported only for codex and agy")
 	}
 	// Refuse credential overrides before creating a directory or starting OAuth.
 	if _, err := p.environment(a.env, "unused"); err != nil {
@@ -200,8 +284,31 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 	if err := os.WriteFile(filepath.Join(root, ".ais-profile.json"), metadata, 0600); err != nil {
 		return err
 	}
-	linkedSlot := p.id == "agy" && !relogin && agySlotPattern.MatchString(name)
-	if linkedSlot {
+	linkedSlot := fromDir == "" && p.id == "agy" && !relogin && agySlotPattern.MatchString(name)
+	linkedExternal := fromDir != "" && !relogin
+	switch {
+	case linkedExternal && p.id == "agy":
+		rel := fromDir
+		if filepath.IsAbs(fromDir) {
+			cleaned := canonicalDir(fromDir)
+			geminiBase := canonicalDir(filepath.Join(a.home, ".gemini"))
+			if filepath.Dir(cleaned) != geminiBase {
+				return errors.New("agy link target must live directly inside ~/.gemini")
+			}
+			rel = filepath.Base(cleaned)
+		}
+		target := filepath.Join(a.home, ".gemini", rel)
+		if _, ok := safeExternalDir(target, true); !ok || privatePath(filepath.Join(target, "antigravity-oauth-token"), false) != nil {
+			return errors.New("native agy directory is not a verified private file-backed account; no profile was registered")
+		}
+		if err := writeAgyLinkDir(root, rel); err != nil {
+			return err
+		}
+	case linkedExternal && p.id == "codex":
+		if err := writeCodexLink(root, fromDir, a.s.root); err != nil {
+			return err
+		}
+	case linkedSlot:
 		self, e := os.Executable()
 		if e != nil {
 			return e
@@ -212,15 +319,21 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 		if err := writeAgyLink(root, name); err != nil {
 			return err
 		}
-	} else {
+	default:
 		src := a.sourceRoot(p)
 		if relogin {
 			src, err = a.s.profileRoot(old)
 			if err != nil {
 				return err
 			}
-			if p.id == "agy" {
+			switch p.id {
+			case "agy":
 				src, _, err = agyDataRoot(src, a.home)
+				if err != nil {
+					return err
+				}
+			case "codex":
+				src, _, err = codexDataRoot(src, a.s.root)
 				if err != nil {
 					return err
 				}
@@ -244,30 +357,9 @@ func (a *app) addOrLogin(ctx context.Context, p adapter, name string, relogin bo
 	if err != nil {
 		return err
 	}
-	if linkedSlot {
-		self, e := os.Executable()
-		if e != nil {
-			return e
-		}
-		native, e := findNative("agy", envValue(a.env, "PATH"), self)
-		if e != nil {
-			return e
-		}
-		if e := p.checkVersion(ctx, native); e != nil {
-			return e
-		}
-		credential, e := p.credentialPath(root, env)
-		if e != nil {
-			return e
-		}
-		if e := p.checkSettings(filepath.Dir(credential)); e != nil {
-			return e
-		}
-		if !p.loggedIn(ctx, native, env) {
-			return errors.New("native agy launcher account could not be verified; no profile was registered")
-		}
-		if _, e := fmt.Fprintf(a.errOut, "Linking existing agy launcher %s without copying credentials.\n", name); e != nil {
-			return e
+	if linkedSlot || linkedExternal {
+		if err := a.verifyLinkedAccount(ctx, p, root, name); err != nil {
+			return err
 		}
 	} else {
 		if _, err := fmt.Fprintf(a.errOut, "Opening official %s login for %s. Existing sessions are unchanged.\n", p.id, name); err != nil {
