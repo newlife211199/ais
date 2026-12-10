@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -48,7 +49,7 @@ func Main() int {
 	if knownProvider(name) {
 		return launch(s, name)
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	a := &app{s: s, home: home, env: os.Environ(), in: os.Stdin, out: os.Stdout, errOut: os.Stderr}
 	a.login = func(ctx context.Context, p adapter, root string, env []string) error {

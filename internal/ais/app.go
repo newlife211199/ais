@@ -12,13 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 )
 
 const help = `AIS — AI Switch
 
-  ais                       Select an account (numbered menu)
+  ais                       Select an account (arrow keys or number)
   ais add [provider name]    Add via official OAuth login
   ais ls (or ais list)      List profiles and selection
   ais rm [provider name]     Remove from selection; retain session data
@@ -97,24 +96,15 @@ func (a *app) line(prompt string) (string, error) {
 	}
 	return strings.TrimSpace(line), nil
 }
-func (a *app) choose(options []string) (int, error) {
-	if len(options) == 0 {
-		return 0, errors.New("no profiles; run ais add")
+
+var errMenuCancelled = errors.New("menu cancelled")
+
+func (a *app) choose(ctx context.Context, options []string) (int, error) {
+	n, cancelled, err := a.chooseSimple(ctx, options)
+	if cancelled {
+		return 0, errMenuCancelled
 	}
-	for i, s := range options {
-		if _, err := fmt.Fprintf(a.errOut, "  %d) %s\n", i+1, s); err != nil {
-			return 0, err
-		}
-	}
-	text, err := a.line("Select number (Ctrl-C to cancel): ")
-	if err != nil {
-		return 0, err
-	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < 1 || n > len(options) {
-		return 0, errors.New("invalid selection; no account changed")
-	}
-	return n - 1, nil
+	return n, err
 }
 func (a *app) accountCommand(ctx context.Context, args []string) error {
 	if len(args) != 1 && len(args) != 3 {
@@ -125,8 +115,11 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 		provider, name = args[1], args[2]
 	} else if args[0] == "add" {
 		providers := []string{"codex", "claude", "agy"}
-		n, err := a.choose(providers)
+		n, err := a.choose(ctx, providers)
 		if err != nil {
+			if errors.Is(err, errMenuCancelled) {
+				return nil
+			}
 			return err
 		}
 		provider = providers[n]
@@ -149,8 +142,11 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 		for _, p := range st.Profiles {
 			labels = append(labels, p.Provider+" / "+p.Name)
 		}
-		n, err := a.choose(labels)
+		n, err := a.choose(ctx, labels)
 		if err != nil {
+			if errors.Is(err, errMenuCancelled) {
+				return nil
+			}
 			return err
 		}
 		provider, name = st.Profiles[n].Provider, st.Profiles[n].Name
@@ -412,9 +408,6 @@ func (a *app) selectMenu(ctx context.Context, provider string) error {
 	if provider != "" {
 		providers = []string{provider}
 	}
-	if _, err := fmt.Fprintln(a.errOut, "AIS  Select account"); err != nil {
-		return err
-	}
 	for _, id := range providers {
 		group := []profile{}
 		for _, p := range st.Profiles {
@@ -425,33 +418,17 @@ func (a *app) selectMenu(ctx context.Context, provider string) error {
 		if len(group) == 0 {
 			continue
 		}
-		if _, err := fmt.Fprintf(a.errOut, "\n%s\n", providerTitle(id)); err != nil {
-			return err
-		}
-		for _, p := range group {
-			choices = append(choices, p)
-			if _, err := fmt.Fprintf(a.errOut, "  %2d  %s\n", len(choices), accountLabel(p.Name, st.Active[id] == p.Name)); err != nil {
-				return err
-			}
-		}
+		choices = append(choices, group...)
 		choices = append(choices, profile{Provider: id, Name: "default"})
-		if _, err := fmt.Fprintf(a.errOut, "  %2d  %s\n", len(choices), accountLabel("Original CLI", st.Active[id] == "")); err != nil {
-			return err
-		}
 	}
-	text, err := a.line(fmt.Sprintf("\nChoose account [1-%d, q]: ", len(choices)))
+	n, cancelled, err := a.chooseAccount(ctx, choices, st.Active)
 	if err != nil {
 		return err
 	}
-	if text == "q" || text == "Q" {
-		_, err := fmt.Fprintln(a.errOut)
-		return err
+	if cancelled {
+		return nil
 	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < 1 || n > len(choices) {
-		return errors.New("invalid selection; no account changed")
-	}
-	return a.selectProfile(ctx, choices[n-1].Provider, choices[n-1].Name)
+	return a.selectProfile(ctx, choices[n].Provider, choices[n].Name)
 }
 
 var menuProviders = []string{"agy", "codex", "claude"}

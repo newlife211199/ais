@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc6
+# Báo cáo nghiệm thu AIS 0.1.0-rc7
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -12,6 +12,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
   Native agy account root dùng `--app_data_dir` và file-token mode.
 - Menu chọn tài khoản theo nhóm provider, đánh dấu lựa chọn hiện tại; `ais ls`
   gọn hơn và `ais list` là bí danh. Chi tiết AI đã cài nằm trong `ais doctor`.
+- Terminal menu hỗ trợ ↑/↓, Enter, số, q/Ctrl-C; màu chỉ bật trên TTY hỗ trợ và
+  có thể tắt bằng NO_COLOR. Pipe hoặc nền tảng chưa hỗ trợ giữ menu số.
 - Filesystem/JSON riêng tư, writer lock, fsync + atomic rename, chống path traversal,
   từ chối state hỏng/oversized và profile root symlink.
 - Fresh-root login/re-login; switch chỉ cập nhật lựa chọn. Root cũ được giữ lại;
@@ -32,8 +34,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 17 kịch bản subprocess PASS với fixture CLI, gồm liên kết `agy2` và giữ token khi `rm` |
-| E2E macOS Intel | 17 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 19 kịch bản subprocess PASS với fixture CLI, gồm phím ↑/↓, màu/NO_COLOR, khôi phục Terminal, liên kết `agy2` và giữ token khi `rm` |
+| E2E macOS Intel | 19 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -41,7 +43,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 78,9% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,8% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 | Đóng gói macOS | Gói Universal được giải nén, kiểm tra hai kiến trúc, cài và gỡ offline trong HOME tạm; native CLI và dữ liệu tài khoản fixture còn nguyên |
 

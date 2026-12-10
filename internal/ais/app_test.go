@@ -153,6 +153,41 @@ func TestAccountMenuGroupsProfilesAndListAlias(t *testing.T) {
 		t.Fatal("cancelled menu should leave the next shell prompt on a new line")
 	}
 }
+
+func TestMenuColorsAndPlainOutput(t *testing.T) {
+	choices := []profile{{Provider: "agy", Name: "google01"}, {Provider: "codex", Name: "work"}, {Provider: "claude", Name: "max01"}}
+	active := map[string]string{"agy": "google01", "codex": "work", "claude": "max01"}
+	colored := menuView(choices, active, 0, true, "")
+	for _, code := range []string{"\x1b[1;35m", "\x1b[1;36m", "\x1b[1;34m", "\x1b[1;32m", "\x1b[7m"} {
+		if !strings.Contains(colored, code) {
+			t.Fatalf("menu missing style %q", code)
+		}
+	}
+	if strings.Contains(menuView(choices, active, 0, false, ""), "\x1b[") {
+		t.Fatal("plain menu contains ANSI color codes")
+	}
+}
+
+func TestAddMenuKeepsNumericInputAndCanCancel(t *testing.T) {
+	a, _ := testApp(t)
+	a.in = strings.NewReader("1\nwork\n")
+	if err := a.run(context.Background(), []string{"add"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil || len(st.Profiles) != 1 || st.Profiles[0].Provider != "codex" {
+		t.Fatal("numeric add menu selected wrong provider", err)
+	}
+	a.reader = nil
+	a.in = strings.NewReader("q\n")
+	if err := a.run(context.Background(), []string{"add"}); err != nil {
+		t.Fatal("q should cancel add menu", err)
+	}
+	st, err = a.s.read()
+	if err != nil || len(st.Profiles) != 1 {
+		t.Fatal("cancelled add changed profiles", err)
+	}
+}
 func TestInvalidAndUnsupportedCommands(t *testing.T) {
 	a, _ := testApp(t)
 	for _, args := range [][]string{{"codex", "missing"}, {"add", "codex", "../oops"}, {"add", "codex", "default"}, {"wat"}, {"ls", "extra"}, {"codex", "x", "extra"}} {

@@ -17,11 +17,11 @@ nghiệm thu live.
 
 Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
 quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc6.tar.gz`.
+file phát hành là `dist/ais-macos-universal-0.1.0-rc7.tar.gz`.
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc6.tar.gz
-cd ais-macos-universal-0.1.0-rc6
+tar -xzf ais-macos-universal-0.1.0-rc7.tar.gz
+cd ais-macos-universal-0.1.0-rc7
 sh install.sh
 ```
 
@@ -51,7 +51,7 @@ PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
 ## Sử dụng
 
 ```sh
-ais                       # Menu số đơn giản
+ais                       # Menu chọn tài khoản bằng ↑/↓ hoặc số
 ais add                   # Chọn provider, đặt tên, OAuth chính thức
 ais ls                    # `ais list` cũng dùng được
 ais rm                    # Chọn tài khoản để gỡ khỏi danh sách
@@ -75,6 +75,11 @@ codex                     # CLI gốc, nguyên argv/terminal/cwd/exit status
 claude
 agy                       # CLI gốc với profile đã chọn
 ```
+
+Trong Terminal, menu hỗ trợ ↑/↓, Enter, gõ số để chọn nhanh và `q`/Ctrl-C để
+thoát. Provider có màu riêng, dòng được trỏ tới được tô nổi, tài khoản hiện tại
+có nhãn `active`. Đặt `NO_COLOR=1` để tắt màu. Khi pipe/redirect, AIS dùng menu
+số dạng văn bản; Windows tiếp tục dùng menu số trong bản thử nghiệm.
 
 Các dạng không tương tác: `ais login codex work`, `ais rm claude max01`.
 Tên profile: 1–48 ký tự chữ thường, số, `-`, `_`; bắt đầu bằng chữ/số.

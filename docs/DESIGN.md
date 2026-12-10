@@ -13,6 +13,12 @@ changes unrelated tools, hooks, SSH and shell behavior and does not isolate Keyc
 The public commands are the requested menu/add/ls/rm/login/doctor and provider
 selectors. Installation is a local script, not a new public command. The same
 binary is linked as codex/claude/agy. No selected profile means native passthrough.
+On macOS/Linux TTYs, AIS briefly switches its own menu input to noncanonical
+mode for arrow keys, redraws only the small account list, and restores terminal
+settings on selection, cancellation and handled termination signals. ANSI styles
+are emitted only for supported interactive terminals unless `NO_COLOR` is set.
+Pipe input and Windows retain the numbered text menu; native CLI sessions never
+run inside AIS's menu renderer.
 Nested CLI launches inherit their parent managed root even after global selection
 changes or removal; validated provider metadata identifies retained roots.
 Arguments, terminal, cwd, stdin/stdout/stderr, signals and exit status are preserved

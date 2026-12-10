@@ -2,7 +2,7 @@
 # Cross-build locally; no hosted CI, release upload, package service or signing fee.
 set -eu
 cd "$(dirname "$0")/.."
-version=${AIS_VERSION:-0.1.0-rc6}
+version=${AIS_VERSION:-0.1.0-rc7}
 mkdir -p dist
 for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/amd64 windows/arm64; do
  os=${target%/*}; arch=${target#*/}; suffix=

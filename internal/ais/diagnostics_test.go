@@ -125,7 +125,7 @@ func TestMenuOutputFailure(t *testing.T) {
 	if err := a.run(context.Background(), []string{"help"}); err == nil {
 		t.Fatal("output failure ignored")
 	}
-	if _, err := a.choose([]string{"one"}); err == nil {
+	if _, err := a.choose(context.Background(), []string{"one"}); err == nil {
 		t.Fatal("menu output failure ignored")
 	}
 }

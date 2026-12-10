@@ -4,11 +4,14 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import pty
+import select
 from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 import unittest
 
@@ -106,6 +109,67 @@ class AISAcceptance(unittest.TestCase):
    list(ex.map(lambda i:self.run_ais('add','codex',f'p{i}'),range(12)))
   self.assertEqual(len(self.state()['profiles']),12)
   self.assertIn('Accounts (12)',self.run_ais('ls').stdout)
+ def test_arrow_menu_color_and_plain_numeric_fallback(self):
+  self.run_ais('add','codex','work');self.run_ais('add','codex','personal')
+  def tty_menu(keys,env):
+   master,slave=pty.openpty()
+   before=termios.tcgetattr(slave)
+   p=subprocess.Popen([str(BINARY),'codex'],stdin=slave,stdout=slave,stderr=slave,env=env,cwd=self.base)
+   self.children.append(p)
+   output=b'';deadline=time.monotonic()+5
+   try:
+    while b'Enter' not in output and time.monotonic()<deadline:
+     ready,_,_=select.select([master],[],[],0.1)
+     if ready:output+=os.read(master,4096)
+    self.assertIn(b'Enter',output)
+    initial=output
+    if keys is None:p.send_signal(signal.SIGTERM)
+    else:os.write(master,keys)
+    self.assertEqual(p.wait(timeout=5),0)
+    after=termios.tcgetattr(slave)
+    interactive_flags=termios.ICANON|termios.ECHO|termios.ISIG
+    self.assertEqual(after[3]&interactive_flags,before[3]&interactive_flags)
+    self.assertEqual(after[6][termios.VMIN],before[6][termios.VMIN])
+    self.assertEqual(after[6][termios.VTIME],before[6][termios.VTIME])
+    remaining=b''
+    while select.select([master],[],[],0.05)[0]:remaining+=os.read(master,4096)
+    return initial,remaining
+   finally:os.close(master);os.close(slave)
+  initial,redrawn=tty_menu(b'\x1b[A\r',dict(self.env,TERM='xterm-256color'))
+  self.assertIn(b'\x1b[',initial)
+  self.assertIn(b'\x1b[0J',redrawn)
+  self.assertIn(b'>  1  personal',redrawn)
+  self.assertEqual(self.state()['active']['codex'],'personal')
+  tty_menu(b'\x1b[B\r',dict(self.env,TERM='xterm-256color'))
+  self.assertEqual(self.state()['active']['codex'],'work')
+  plain,_=tty_menu(b'q',dict(self.env,TERM='xterm-256color',NO_COLOR='1'))
+  self.assertNotIn(b'\x1b[',plain)
+  tty_menu(b'\x03',dict(self.env,TERM='xterm-256color'))
+  tty_menu(None,dict(self.env,TERM='xterm-256color'))
+  self.assertEqual(self.state()['active']['codex'],'work')
+  self.run_ais('codex',input='1\n')
+  self.assertEqual(self.state()['active']['codex'],'personal')
+ def test_add_menu_arrow_restores_terminal_before_profile_prompt(self):
+  master,slave=pty.openpty()
+  p=subprocess.Popen([str(BINARY),'add'],stdin=slave,stdout=slave,stderr=slave,env=dict(self.env,TERM='xterm-256color'),cwd=self.base)
+  self.children.append(p)
+  output=b''
+  def read_until(marker):
+   nonlocal output
+   deadline=time.monotonic()+5
+   while marker not in output and time.monotonic()<deadline:
+    ready,_,_=select.select([master],[],[],0.1)
+    if ready:output+=os.read(master,4096)
+   self.assertIn(marker,output)
+  try:
+   read_until(b'Enter')
+   os.write(master,b'\x1b[B\r')
+   read_until(b'Profile name')
+   os.write(master,b'max02\r')
+   self.assertEqual(p.wait(timeout=5),0)
+  finally:
+   os.close(master);os.close(slave)
+  self.assertEqual(self.state()['active']['claude'],'max02')
  def test_corrupt_state_fail_closed_and_secrets_not_in_errors(self):
   self.run_ais('add','codex','work')
   (self.home/'.ais/state.json').write_text('{"version":1,"secret":"NEVER-LOG-THIS"}')
