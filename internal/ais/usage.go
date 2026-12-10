@@ -364,47 +364,6 @@ func (a *app) codexUsage(ctx context.Context, p adapter, native, root string) ([
 	return parseCodexUsage(result)
 }
 
-type usageTarget struct {
-	name   string
-	active bool
-	probe  func() ([]quotaGroup, error)
-}
-
-func renderUsageSection(out io.Writer, title, colorCode string, targets []usageTarget, colored bool, now time.Time) (bool, error) {
-	if _, err := fmt.Fprintf(out, "\n%s  %d accounts  %s\n", menuPaint(colored, colorCode, title), len(targets), menuPaint(colored, "2", "* active")); err != nil {
-		return false, err
-	}
-	if _, err := fmt.Fprintln(out, menuPaint(colored, "1", "  ACCOUNT / MODEL   5H LEFT / RESET            WEEK LEFT / RESET")); err != nil {
-		return false, err
-	}
-	if len(targets) == 0 {
-		if _, err := fmt.Fprintln(out, "  No registered accounts"); err != nil {
-			return false, err
-		}
-		return false, nil
-	}
-	failed := false
-	for i, target := range targets {
-		if i > 0 {
-			if _, err := fmt.Fprint(out, usageSeparator(colored)); err != nil {
-				return false, err
-			}
-		}
-		groups, err := target.probe()
-		if err != nil {
-			failed = true
-			if _, writeErr := fmt.Fprint(out, usageProfileRows(target.name, target.active, nil, colored, now)); writeErr != nil {
-				return false, writeErr
-			}
-			continue
-		}
-		if _, writeErr := fmt.Fprint(out, usageProfileRows(target.name, target.active, groups, colored, now)); writeErr != nil {
-			return false, writeErr
-		}
-	}
-	return failed, nil
-}
-
 func (a *app) agyUsageTargets(ctx context.Context, st state) []usageTarget {
 	var profiles []profile
 	for _, profile := range st.Profiles {
@@ -560,30 +519,29 @@ func (a *app) usage(ctx context.Context) error {
 	if _, err := fmt.Fprintf(a.out, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST"))); err != nil {
 		return err
 	}
-	agyFailed, err := renderUsageSection(a.out, "ANTIGRAVITY", "1;35", a.agyUsageTargets(ctx, st), colored, started)
-	if err != nil {
-		return err
-	}
+	agyTargets := a.agyUsageTargets(ctx, st)
 	codexTargets := a.codexUsageTargets(ctx, st)
-	codexFailed := false
-	if len(codexTargets) > 0 {
-		codexFailed, err = renderUsageSection(a.out, "CODEX", "1;36", codexTargets, colored, started)
+	agyResults := make([]usageResult, len(agyTargets))
+	codexResults := make([]usageResult, len(codexTargets))
+	failed := false
+	for i, t := range agyTargets {
+		groups, err := t.probe()
+		agyResults[i] = usageResult{done: true, groups: groups, err: err}
 		if err != nil {
-			return err
+			failed = true
 		}
 	}
-	otherLines := "\n" + menuPaint(colored, "1;34", "OTHER PROVIDERS")
-	if len(codexTargets) == 0 {
-		otherLines += "\n  CODEX        unavailable  ·  check /status or Settings > Usage"
+	for i, t := range codexTargets {
+		groups, err := t.probe()
+		codexResults[i] = usageResult{done: true, groups: groups, err: err}
+		if err != nil {
+			failed = true
+		}
 	}
-	otherLines += "\n  CLAUDE CODE  unavailable  ·  sign in, then /usage\n  OTHER AI     unavailable  ·  no usage adapter"
-	if _, err := fmt.Fprintln(a.out, otherLines); err != nil {
+	if _, err := fmt.Fprint(a.out, renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "2", "  — = reset time not reported · quotas are provider-specific")); err != nil {
-		return err
-	}
-	if agyFailed || codexFailed {
+	if failed {
 		return errors.New("one or more native usage checks failed")
 	}
 	return nil

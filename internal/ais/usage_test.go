@@ -384,3 +384,24 @@ done
 		t.Fatalf("linked codex account duplicated as unlinked: %s", got)
 	}
 }
+
+func TestUsageSkeletonAndProgressRenderers(t *testing.T) {
+	now := time.Date(2026, 12, 10, 14, 0, 0, 0, time.FixedZone("ICT", 7*3600))
+	pending := usageProfilePendingRows("agy2", true, false)
+	if !strings.Contains(pending, "agy2 *") || !strings.Contains(pending, "checking...") {
+		t.Fatalf("unexpected pending rows: %q", pending)
+	}
+	agyTargets := []usageTarget{{name: "agy2", active: true}, {name: "agy3"}}
+	agyResults := []usageResult{
+		{done: true, groups: []quotaGroup{{Name: "Gemini Models", Buckets: []quotaBucket{{Window: "5h", RemainingFraction: 0.9}}}}},
+		{done: false},
+	}
+	doc := renderUsageDocument(now, false, agyTargets, agyResults, nil, nil)
+	if !strings.Contains(doc, "90.0%") || !strings.Contains(doc, "checking...") {
+		t.Fatalf("renderUsageDocument missing mixed done/pending states: %s", doc)
+	}
+	prog := renderUsageProgress(now, false, agyTargets, agyResults, nil, nil)
+	if !strings.Contains(prog, "ANTIGRAVITY  1/2") || !strings.Contains(prog, "done") || !strings.Contains(prog, "checking...") {
+		t.Fatalf("renderUsageProgress unexpected: %s", prog)
+	}
+}

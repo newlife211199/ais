@@ -35,3 +35,21 @@ func beginMenuRaw(input *os.File) (func() error, error) {
 func readMenuRaw(input *os.File, buffer []byte) (int, error) {
 	return syscall.Read(int(input.Fd()), buffer)
 }
+
+func terminalSize(out any) (rows, cols int) {
+	f, ok := out.(*os.File)
+	if !ok {
+		return 0, 0
+	}
+	var ws struct {
+		Row    uint16
+		Col    uint16
+		Xpixel uint16
+		Ypixel uint16
+	}
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&ws)))
+	if errno != 0 {
+		return 0, 0
+	}
+	return int(ws.Row), int(ws.Col)
+}
