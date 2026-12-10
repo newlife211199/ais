@@ -1,4 +1,4 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc5
+# Báo cáo nghiệm thu AIS 0.1.0-rc6
 
 Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
 
@@ -10,6 +10,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 - Go CLI single binary, không dependency module ngoài standard library.
 - Các command đã chốt, menu số đơn giản, adapter Codex/Claude và Antigravity macOS 1.5.27.
   Native agy account root dùng `--app_data_dir` và file-token mode.
+- Menu chọn tài khoản theo nhóm provider, đánh dấu lựa chọn hiện tại; `ais ls`
+  gọn hơn và `ais list` là bí danh. Chi tiết AI đã cài nằm trong `ais doctor`.
 - Filesystem/JSON riêng tư, writer lock, fsync + atomic rename, chống path traversal,
   từ chối state hỏng/oversized và profile root symlink.
 - Fresh-root login/re-login; switch chỉ cập nhật lựa chọn. Root cũ được giữ lại;
@@ -39,7 +41,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Bảo mật | Từ chối path traversal/symlink/public state, credential overrides đã biết; không lộ giá trị secret trong lỗi |
 | Fuzz | 758.492 lượt chạy trong khoảng 5 giây cho registry validation, không lỗi; không thay thế security audit toàn diện |
 | Static checks | `go vet ./...`, golangci-lint v2.7.2 và `git diff --check` PASS |
-| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,3% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
+| Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 78,9% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 | Đóng gói macOS | Gói Universal được giải nén, kiểm tra hai kiến trúc, cài và gỡ offline trong HOME tạm; native CLI và dữ liệu tài khoản fixture còn nguyên |
 

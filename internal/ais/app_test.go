@@ -100,6 +100,59 @@ func TestMenuAndDefault(t *testing.T) {
 		t.Fatal("EOF must not select account")
 	}
 }
+
+func TestAccountMenuGroupsProfilesAndListAlias(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+	for _, args := range [][]string{{"add", "codex", "work"}, {"add", "claude", "max01"}} {
+		if err := a.run(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out.Reset()
+	a.in = strings.NewReader("1\n")
+	if err := a.run(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	menu := out.String()
+	for _, want := range []string{"AIS  Select account", "CODEX", "CLAUDE CODE", "1  work", "active", "Original CLI", "Choose account"} {
+		if !strings.Contains(menu, want) {
+			t.Fatalf("menu missing %q: %s", want, menu)
+		}
+	}
+	for _, line := range strings.Split(menu, "\n") {
+		if strings.HasSuffix(line, " ") {
+			t.Fatal("menu has trailing spaces", line)
+		}
+	}
+	if strings.Contains(menu, "1  codex / work") || strings.Contains(menu, "original CLI configuration") {
+		t.Fatal("menu still repeats provider and verbose defaults")
+	}
+	out.Reset()
+	if err := a.run(ctx, []string{"ls"}); err != nil {
+		t.Fatal(err)
+	}
+	listed := out.String()
+	if !strings.Contains(listed, "Accounts (2)") || !strings.Contains(listed, "CODEX") || !strings.Contains(listed, "Detected AI:") || strings.Contains(listed, "Installed AI detected") {
+		t.Fatal("account list is not grouped")
+	}
+	out.Reset()
+	if err := a.run(ctx, []string{"list"}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != listed {
+		t.Fatal("ais list differs from ais ls")
+	}
+	a.reader = nil
+	a.in = strings.NewReader("q\n")
+	out.Reset()
+	if err := a.run(ctx, nil); err != nil {
+		t.Fatal("q should cancel the menu without an error", err)
+	}
+	if !strings.HasSuffix(out.String(), "\n") {
+		t.Fatal("cancelled menu should leave the next shell prompt on a new line")
+	}
+}
 func TestInvalidAndUnsupportedCommands(t *testing.T) {
 	a, _ := testApp(t)
 	for _, args := range [][]string{{"codex", "missing"}, {"add", "codex", "../oops"}, {"add", "codex", "default"}, {"wat"}, {"ls", "extra"}, {"codex", "x", "extra"}} {

@@ -9,7 +9,7 @@ import unittest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VERSION = "0.1.0-rc5"
+VERSION = "0.1.0-rc6"
 ARCHIVE = ROOT / "dist" / f"ais-macos-universal-{VERSION}.tar.gz"
 
 

@@ -105,8 +105,7 @@ class AISAcceptance(unittest.TestCase):
   with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
    list(ex.map(lambda i:self.run_ais('add','codex',f'p{i}'),range(12)))
   self.assertEqual(len(self.state()['profiles']),12)
-  lines=self.run_ais('ls').stdout.splitlines()
-  self.assertEqual(len([line for line in lines if line.startswith(('* codex','  codex'))]),12)
+  self.assertIn('Accounts (12)',self.run_ais('ls').stdout)
  def test_corrupt_state_fail_closed_and_secrets_not_in_errors(self):
   self.run_ais('add','codex','work')
   (self.home/'.ais/state.json').write_text('{"version":1,"secret":"NEVER-LOG-THIS"}')
@@ -174,7 +173,8 @@ class AISAcceptance(unittest.TestCase):
   appdir=self.home/'.gemini/antigravity-cli-2';appdir.mkdir(parents=True,mode=0o700)
   token=appdir/'antigravity-oauth-token';token.write_text('EXISTING-FIXTURE-CREDENTIAL');token.chmod(0o600)
   wrapper=self.native/'agy2';wrapper.write_text('#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec '+str(self.native/'agy')+' --app_data_dir=antigravity-cli-2 "$@"\n');wrapper.chmod(0o700)
-  self.assertIn('agy2',self.run_ais('ls').stdout)
+  self.assertIn('Detected AI:',self.run_ais('ls').stdout)
+  self.assertIn('agy2',self.run_ais('doctor').stdout)
   self.run_ais('add','agy','agy2')
   p=subprocess.run([str(self.shims/'agy')],env=self.env,input='',capture_output=True,text=True,timeout=10)
   self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(json.loads(p.stdout)['root'],str(appdir))

@@ -111,11 +111,11 @@ exit 41
 	if err := a.run(context.Background(), []string{"ls"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Installed AI detected") || !strings.Contains(out.String(), "opencode") || !strings.Contains(out.String(), "agy2") {
-		t.Fatal("installed inventory missing from ais ls")
+	if !strings.Contains(out.String(), "Detected AI:") || !hasDiscovered(a.installed(), "opencode") || !hasDiscovered(a.installed(), "agy2") {
+		t.Fatal("installed inventory not summarized by ais ls")
 	}
-	if !strings.Contains(out.String(), "AIS profile registered") {
-		t.Fatal("linked account not shown as registered")
+	if strings.Contains(out.String(), "Installed AI detected") {
+		t.Fatal("ais ls should leave full installation paths to doctor")
 	}
 	if !strings.Contains(st.Active["agy"], "agy2") {
 		t.Fatal("link not selected")

@@ -156,3 +156,8 @@ func (a *app) printInstalled() error {
 	}
 	return nil
 }
+
+func (a *app) printInstalledSummary() error {
+	_, err := fmt.Fprintf(a.out, "Detected AI: %d known installations. Details: ais doctor.\n", len(a.installed()))
+	return err
+}

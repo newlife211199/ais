@@ -20,7 +20,7 @@ const help = `AIS — AI Switch
 
   ais                       Select an account (numbered menu)
   ais add [provider name]    Add via official OAuth login
-  ais ls                    List profiles and selection
+  ais ls (or ais list)      List profiles and selection
   ais rm [provider name]     Remove from selection; retain session data
   ais login [provider name] Reauthenticate in a new isolated directory
   ais doctor [--auth]        Offline diagnostics; optional native auth checks
@@ -60,7 +60,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 			return err
 		}
 		return nil
-	case "ls":
+	case "ls", "list":
 		if len(args) != 1 {
 			return errors.New("usage: ais ls")
 		}
@@ -350,7 +350,7 @@ func (a *app) selectProfile(ctx context.Context, provider, name string) error {
 		if err := a.s.update(ctx, func(st *state) error { delete(st.Active, provider); return nil }); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(a.out, "Native default restored for", provider); err != nil {
+		if _, err := fmt.Fprintf(a.out, "Original %s account restored for new sessions.\n", provider); err != nil {
 			return err
 		}
 		return nil
@@ -378,7 +378,7 @@ func (a *app) selectProfile(ctx context.Context, provider, name string) error {
 	}); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(a.out, "Selected %s / %s for new launches. Continue with: %s\n", provider, name, provider); err != nil {
+	if _, err := fmt.Fprintf(a.out, "Selected %s for new %s sessions. Run %s.\n", name, provider, provider); err != nil {
 		return err
 	}
 	return nil
@@ -399,33 +399,85 @@ func (a *app) selectMenu(ctx context.Context, provider string) error {
 	}
 	sortProfiles(st.Profiles)
 	choices := []profile{}
-	labels := []string{}
+	matching := 0
 	for _, p := range st.Profiles {
 		if provider == "" || p.Provider == provider {
-			choices = append(choices, p)
-			label := p.Provider + " / " + p.Name
-			if st.Active[p.Provider] == p.Name {
-				label += " *"
-			}
-			labels = append(labels, label)
+			matching++
 		}
 	}
-	if len(choices) == 0 {
+	if matching == 0 {
 		return errors.New("no profiles; run ais add")
 	}
-	providers := []string{"codex", "claude", "agy"}
+	providers := menuProviders
 	if provider != "" {
 		providers = []string{provider}
 	}
-	for _, p := range providers {
-		choices = append(choices, profile{Provider: p, Name: "default"})
-		labels = append(labels, p+" / default (original CLI configuration)")
+	if _, err := fmt.Fprintln(a.errOut, "AIS  Select account"); err != nil {
+		return err
 	}
-	n, err := a.choose(labels)
+	for _, id := range providers {
+		group := []profile{}
+		for _, p := range st.Profiles {
+			if p.Provider == id {
+				group = append(group, p)
+			}
+		}
+		if len(group) == 0 {
+			continue
+		}
+		if _, err := fmt.Fprintf(a.errOut, "\n%s\n", providerTitle(id)); err != nil {
+			return err
+		}
+		for _, p := range group {
+			choices = append(choices, p)
+			if _, err := fmt.Fprintf(a.errOut, "  %2d  %s\n", len(choices), accountLabel(p.Name, st.Active[id] == p.Name)); err != nil {
+				return err
+			}
+		}
+		choices = append(choices, profile{Provider: id, Name: "default"})
+		if _, err := fmt.Fprintf(a.errOut, "  %2d  %s\n", len(choices), accountLabel("Original CLI", st.Active[id] == "")); err != nil {
+			return err
+		}
+	}
+	text, err := a.line(fmt.Sprintf("\nChoose account [1-%d, q]: ", len(choices)))
 	if err != nil {
 		return err
 	}
-	return a.selectProfile(ctx, choices[n].Provider, choices[n].Name)
+	if text == "q" || text == "Q" {
+		_, err := fmt.Fprintln(a.errOut)
+		return err
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > len(choices) {
+		return errors.New("invalid selection; no account changed")
+	}
+	return a.selectProfile(ctx, choices[n-1].Provider, choices[n-1].Name)
+}
+
+var menuProviders = []string{"agy", "codex", "claude"}
+
+func accountLabel(name string, active bool) string {
+	if !active {
+		return name
+	}
+	padding := 20 - len(name)
+	if padding < 2 {
+		padding = 2
+	}
+	return name + strings.Repeat(" ", padding) + "active"
+}
+
+func providerTitle(id string) string {
+	switch id {
+	case "agy":
+		return "ANTIGRAVITY"
+	case "codex":
+		return "CODEX"
+	case "claude":
+		return "CLAUDE CODE"
+	default:
+		return strings.ToUpper(id)
+	}
 }
 func sortProfiles(p []profile) {
 	sort.Slice(p, func(i, j int) bool {
@@ -445,18 +497,34 @@ func (a *app) list() error {
 		if _, err := fmt.Fprintln(a.out, "No profiles. Run ais add."); err != nil {
 			return err
 		}
-		return a.printInstalled()
+		return a.printInstalledSummary()
 	}
-	for _, p := range st.Profiles {
-		mark := " "
-		if st.Active[p.Provider] == p.Name {
-			mark = "*"
+	if _, err := fmt.Fprintf(a.out, "Accounts (%d)\n", len(st.Profiles)); err != nil {
+		return err
+	}
+	for _, id := range menuProviders {
+		group := []profile{}
+		for _, p := range st.Profiles {
+			if p.Provider == id {
+				group = append(group, p)
+			}
 		}
-		if _, err := fmt.Fprintf(a.out, "%s %-7s %s\n", mark, p.Provider, p.Name); err != nil {
+		if len(group) == 0 {
+			continue
+		}
+		if _, err := fmt.Fprintf(a.out, "\n%s\n", providerTitle(id)); err != nil {
 			return err
 		}
+		for _, p := range group {
+			if _, err := fmt.Fprintf(a.out, "  %s\n", accountLabel(p.Name, st.Active[id] == p.Name)); err != nil {
+				return err
+			}
+		}
 	}
-	return a.printInstalled()
+	if _, err := fmt.Fprintln(a.out); err != nil {
+		return err
+	}
+	return a.printInstalledSummary()
 }
 func envValue(env []string, key string) string {
 	for i := len(env) - 1; i >= 0; i-- {

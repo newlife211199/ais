@@ -17,11 +17,11 @@ nghiệm thu live.
 
 Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
 quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc5.tar.gz`.
+file phát hành là `dist/ais-macos-universal-0.1.0-rc6.tar.gz`.
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc5.tar.gz
-cd ais-macos-universal-0.1.0-rc5
+tar -xzf ais-macos-universal-0.1.0-rc6.tar.gz
+cd ais-macos-universal-0.1.0-rc6
 sh install.sh
 ```
 
@@ -53,7 +53,7 @@ PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
 ```sh
 ais                       # Menu số đơn giản
 ais add                   # Chọn provider, đặt tên, OAuth chính thức
-ais ls
+ais ls                    # `ais list` cũng dùng được
 ais rm                    # Chọn tài khoản để gỡ khỏi danh sách
 ais login                 # Đăng nhập lại trong vùng xác thực mới
 ais doctor                # Chẩn đoán local, không đọc/in token
@@ -91,8 +91,9 @@ Thêm profile thành công chọn nó nếu provider chưa có lựa chọn và 
 Thao tác lỗi hoặc Ctrl-C không commit tài khoản mới. OAuth vẫn do provider thực hiện;
 không gửi token, API key hoặc file auth cho AIS qua chat/command line.
 
-`ais ls` và `ais doctor` quét các CLI AI đã biết trên `PATH` và app AI đã biết
-trong `/Applications` hoặc `~/Applications`. Chúng hiển thị cả AI chưa có adapter;
+`ais ls` hiển thị tài khoản theo provider và tóm tắt số AI đã nhận diện;
+`ais doctor` liệt kê chi tiết các CLI AI đã biết trên `PATH` và app AI đã biết
+trong `/Applications` hoặc `~/Applications`. Danh sách quét có cả AI chưa có adapter;
 việc tìm thấy không có nghĩa AIS có thể chuyển tài khoản cho AI đó. Với launcher
 `agy2`, `agy3`, ... có mẫu file-token đã kiểm chứng, AIS đánh dấu `existing account`.
 Nếu thư mục `~/.gemini/antigravity-cli-N` còn quyền truy cập nhóm/người khác,

@@ -66,7 +66,8 @@ native `agy` with file-token mode and a private existing token directory. AIS
 stores only `antigravity-cli-N` in a private profile link file and dispatches the
 native CLI to that directory. It never copies or owns the external credential;
 removal leaves the original launcher and token intact. Unsupported discovered
-AI products remain inventory only.
+AI products remain inventory only. `ais ls` keeps the account view compact with
+an installation count; `ais doctor` prints the full discovered inventory.
 
 ## Acceptance
 
