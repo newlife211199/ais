@@ -3,6 +3,7 @@ package ais
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -254,5 +255,136 @@ func TestCustomRootAndDuplicateAdd(t *testing.T) {
 	}
 	if err := a.run(context.Background(), []string{"login", "codex", "missing"}); err == nil {
 		t.Fatal("relogin created missing profile")
+	}
+}
+
+func TestRenameDirectActiveAndInactiveProfilesAndMvAlias(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+	for _, args := range [][]string{{"add", "codex", "work"}, {"add", "codex", "personal"}, {"codex", "work"}} {
+		if err := a.run(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	workBefore, _ := st.find("codex", "work")
+	workRoot, err := a.s.profileRoot(workBefore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(workRoot, "auth.json"), "KEEP-TOKEN")
+
+	out.Reset()
+	if err := a.run(ctx, []string{"rename", "codex", "work", "office"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Renamed codex / work to office.") {
+		t.Fatalf("unexpected rename output: %q", out.String())
+	}
+
+	st, err = a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.find("codex", "work"); ok {
+		t.Fatal("old profile name still exists")
+	}
+	office, ok := st.find("codex", "office")
+	if !ok || office.ID != workBefore.ID {
+		t.Fatalf("renamed profile mismatch: %+v (want ID %s)", office, workBefore.ID)
+	}
+	if st.Active["codex"] != "office" {
+		t.Fatalf("active profile = %q, want office", st.Active["codex"])
+	}
+	metaBytes, err := os.ReadFile(filepath.Join(workRoot, ".ais-profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta profile
+	if err := json.Unmarshal(metaBytes, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Name != "office" || meta.ID != workBefore.ID || meta.Provider != "codex" {
+		t.Fatalf("unexpected .ais-profile.json metadata: %+v", meta)
+	}
+	if b, err := os.ReadFile(filepath.Join(workRoot, "auth.json")); err != nil || string(b) != "KEEP-TOKEN" {
+		t.Fatal("credential file changed on rename")
+	}
+	root, err := a.s.inheritedRoot("codex", workRoot)
+	if err != nil || root != workRoot {
+		t.Fatalf("inheritedRoot failed after rename: %q, %v", root, err)
+	}
+
+	if err := a.run(ctx, []string{"mv", "codex", "personal", "home"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err = a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.find("codex", "home"); !ok || st.Active["codex"] != "office" {
+		t.Fatalf("mv failed or overwrote active profile: %+v, active=%q", st.Profiles, st.Active["codex"])
+	}
+}
+
+func TestRenameInteractiveAndCancel(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	if err := a.run(ctx, []string{"add", "claude", "max01"}); err != nil {
+		t.Fatal(err)
+	}
+	a.in = strings.NewReader("1\nwork_claude\n")
+	if err := a.run(ctx, []string{"rename"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.find("claude", "work_claude"); !ok {
+		t.Fatalf("interactive rename failed: %+v", st.Profiles)
+	}
+
+	a.reader = nil
+	a.in = strings.NewReader("q\n")
+	if err := a.run(ctx, []string{"mv"}); err != nil {
+		t.Fatalf("q should cancel interactive mv without error: %v", err)
+	}
+	st, err = a.s.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.find("claude", "work_claude"); !ok {
+		t.Fatal("cancelled mv altered state")
+	}
+}
+
+func TestRenameValidationErrors(t *testing.T) {
+	a, _ := testApp(t)
+	ctx := context.Background()
+	for _, args := range [][]string{{"add", "codex", "work"}, {"add", "codex", "personal"}} {
+		if err := a.run(ctx, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"rename", "codex"},
+		{"rename", "codex", "work"},
+		{"mv", "codex", "work", "a", "b"},
+		{"rename", "unknown", "work", "office"},
+		{"rename", "codex", "work", "default"},
+		{"rename", "codex", "default", "office"},
+		{"rename", "codex", "work", "../bad"},
+		{"rename", "codex", "../bad", "office"},
+		{"rename", "codex", "work", "work"},
+		{"rename", "codex", "missing", "office"},
+		{"rename", "codex", "work", "personal"},
+	} {
+		if err := a.run(ctx, args); err == nil {
+			t.Errorf("expected error for %v", args)
+		}
 	}
 }

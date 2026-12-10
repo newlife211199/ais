@@ -20,6 +20,7 @@ const help = `AIS — AI Switch
   ais                       Select an account (arrow keys or number)
   ais add [provider name]    Add via official OAuth login
   ais ls (or ais list)      List profiles and selection
+  ais rename [provider old new]  Rename an account (alias: mv)
   ais rm [provider name]     Remove from selection; retain session data
   ais login [provider name] Reauthenticate in a new isolated directory
   ais doctor [--auth]        Offline diagnostics; optional native auth checks
@@ -77,6 +78,8 @@ func (a *app) run(ctx context.Context, args []string) error {
 		return a.usage(ctx)
 	case "add", "rm", "login":
 		return a.accountCommand(ctx, args)
+	case "rename", "mv":
+		return a.renameCommand(ctx, args)
 	case "codex", "claude", "agy":
 		if len(args) > 2 {
 			return errors.New("usage: ais <provider> [name]")
@@ -139,23 +142,12 @@ func (a *app) accountCommand(ctx context.Context, args []string) error {
 			return errName
 		}
 	} else {
-		st, err := a.s.read()
-		if err != nil {
+		var cancelled bool
+		var err error
+		provider, name, cancelled, err = a.chooseExistingProfile(ctx)
+		if err != nil || cancelled {
 			return err
 		}
-		sortProfiles(st.Profiles)
-		labels := []string{}
-		for _, p := range st.Profiles {
-			labels = append(labels, p.Provider+" / "+p.Name)
-		}
-		n, err := a.choose(ctx, labels)
-		if err != nil {
-			if errors.Is(err, errMenuCancelled) {
-				return nil
-			}
-			return err
-		}
-		provider, name = st.Profiles[n].Provider, st.Profiles[n].Name
 	}
 	p, err := adapterFor(provider)
 	if err != nil {
@@ -321,6 +313,97 @@ func (a *app) sourceRoot(p adapter) string {
 		return filepath.Join(a.home, ".gemini", "antigravity-cli")
 	}
 	return filepath.Join(a.home, "."+p.id)
+}
+func (a *app) chooseExistingProfile(ctx context.Context) (string, string, bool, error) {
+	st, err := a.s.read()
+	if err != nil {
+		return "", "", false, err
+	}
+	sortProfiles(st.Profiles)
+	labels := make([]string, 0, len(st.Profiles))
+	for _, p := range st.Profiles {
+		labels = append(labels, p.Provider+" / "+p.Name)
+	}
+	n, err := a.choose(ctx, labels)
+	if err != nil {
+		if errors.Is(err, errMenuCancelled) {
+			return "", "", true, nil
+		}
+		return "", "", false, err
+	}
+	return st.Profiles[n].Provider, st.Profiles[n].Name, false, nil
+}
+func (a *app) renameCommand(ctx context.Context, args []string) error {
+	if len(args) != 1 && len(args) != 4 {
+		return fmt.Errorf("usage: ais %s [provider old new]", args[0])
+	}
+	var provider, oldName, newName string
+	if len(args) == 4 {
+		provider, oldName, newName = args[1], args[2], args[3]
+	} else {
+		var cancelled bool
+		var err error
+		provider, oldName, cancelled, err = a.chooseExistingProfile(ctx)
+		if err != nil || cancelled {
+			return err
+		}
+		newName, err = a.line("New profile name (lowercase letters, numbers, - or _): ")
+		if err != nil {
+			return err
+		}
+	}
+	return a.rename(ctx, provider, oldName, newName)
+}
+func (a *app) rename(ctx context.Context, provider, oldName, newName string) error {
+	if _, err := adapterFor(provider); err != nil {
+		return err
+	}
+	if !validName(oldName) || !validName(newName) {
+		return errors.New("invalid profile name: use 1–48 lowercase letters, numbers, - or _; 'default' is reserved")
+	}
+	if oldName == newName {
+		return errors.New("new profile name must differ from current name")
+	}
+	err := a.s.update(ctx, func(st *state) error {
+		idx := -1
+		for i, p := range st.Profiles {
+			if p.Provider == provider && p.Name == oldName {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return errors.New("profile not found")
+		}
+		if _, exists := st.find(provider, newName); exists {
+			return errors.New("profile already exists")
+		}
+		oldProfile := st.Profiles[idx]
+		root, err := a.s.profileRoot(oldProfile)
+		if err != nil {
+			return err
+		}
+		updated := profile{Provider: provider, Name: newName, ID: oldProfile.ID}
+		metadata, err := json.Marshal(updated)
+		if err != nil {
+			return err
+		}
+		if err := atomicWrite(filepath.Join(root, ".ais-profile.json"), metadata); err != nil {
+			return err
+		}
+		st.Profiles[idx].Name = newName
+		if st.Active[provider] == oldName {
+			st.Active[provider] = newName
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(a.out, "Renamed %s / %s to %s.\n", provider, oldName, newName); err != nil {
+		return err
+	}
+	return nil
 }
 func (a *app) remove(ctx context.Context, provider, name string) error {
 	err := a.s.update(ctx, func(st *state) error {
