@@ -508,6 +508,15 @@ func (a *app) codexUsageTargets(ctx context.Context, st state) []usageTarget {
 	return targets
 }
 
+const maxUsageConcurrency = 8
+
+type usageUpdate struct {
+	isCodex bool
+	index   int
+	groups  []quotaGroup
+	err     error
+}
+
 func (a *app) usage(ctx context.Context) error {
 	st, err := a.s.read()
 	if err != nil {
@@ -516,30 +525,102 @@ func (a *app) usage(ctx context.Context) error {
 	sortProfiles(st.Profiles)
 	started := time.Now()
 	colored := a.usageColorEnabled()
-	if _, err := fmt.Fprintf(a.out, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST"))); err != nil {
-		return err
-	}
 	agyTargets := a.agyUsageTargets(ctx, st)
 	codexTargets := a.codexUsageTargets(ctx, st)
 	agyResults := make([]usageResult, len(agyTargets))
 	codexResults := make([]usageResult, len(codexTargets))
+	total := len(agyTargets) + len(codexTargets)
+	if total == 0 {
+		_, writeErr := fmt.Fprint(a.out, renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults))
+		return writeErr
+	}
+
+	sem := make(chan struct{}, maxUsageConcurrency)
+	updates := make(chan usageUpdate, total)
+	launch := func(isCodex bool, index int, target usageTarget) {
+		go func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			groups, probeErr := target.probe()
+			updates <- usageUpdate{isCodex: isCodex, index: index, groups: groups, err: probeErr}
+		}()
+	}
+	for i, target := range agyTargets {
+		launch(false, i, target)
+	}
+	for i, target := range codexTargets {
+		launch(true, i, target)
+	}
+
+	view := ""
+	compactProgress := false
+	liveTTY := false
+	if colored {
+		rows, cols := terminalSize(a.out)
+		initialDoc := renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults)
+		docFits := (cols == 0 || cols >= 80) && (rows == 0 || strings.Count(initialDoc, "\n")+total*2 < rows)
+		if docFits {
+			liveTTY = true
+			view = initialDoc
+		} else {
+			prog := renderUsageProgress(started, colored, agyTargets, agyResults, codexTargets, codexResults)
+			if (cols == 0 || cols >= 40) && (rows == 0 || strings.Count(prog, "\n") < rows) {
+				liveTTY = true
+				compactProgress = true
+				view = prog
+			}
+		}
+		if liveTTY {
+			if _, writeErr := fmt.Fprint(a.out, view); writeErr != nil {
+				return writeErr
+			}
+		}
+	}
+
+	redraw := func(next string) error {
+		if _, writeErr := fmt.Fprintf(a.out, "\r\x1b[%dA\x1b[0J%s", strings.Count(view, "\n"), next); writeErr != nil {
+			return writeErr
+		}
+		view = next
+		return nil
+	}
+
 	failed := false
-	for i, t := range agyTargets {
-		groups, err := t.probe()
-		agyResults[i] = usageResult{done: true, groups: groups, err: err}
-		if err != nil {
+	for range total {
+		update := <-updates
+		if update.err != nil {
 			failed = true
 		}
-	}
-	for i, t := range codexTargets {
-		groups, err := t.probe()
-		codexResults[i] = usageResult{done: true, groups: groups, err: err}
-		if err != nil {
-			failed = true
+		res := usageResult{done: true, groups: update.groups, err: update.err}
+		if update.isCodex {
+			codexResults[update.index] = res
+		} else {
+			agyResults[update.index] = res
+		}
+		if liveTTY {
+			var next string
+			if compactProgress {
+				next = renderUsageProgress(started, colored, agyTargets, agyResults, codexTargets, codexResults)
+			} else {
+				next = renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults)
+			}
+			if writeErr := redraw(next); writeErr != nil {
+				return writeErr
+			}
 		}
 	}
-	if _, err := fmt.Fprint(a.out, renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults)); err != nil {
-		return err
+
+	finalDoc := renderUsageDocument(started, colored, agyTargets, agyResults, codexTargets, codexResults)
+	if liveTTY {
+		if compactProgress {
+			if writeErr := redraw(finalDoc); writeErr != nil {
+				return writeErr
+			}
+		}
+	} else {
+		if _, writeErr := fmt.Fprint(a.out, finalDoc); writeErr != nil {
+			return writeErr
+		}
 	}
 	if failed {
 		return errors.New("one or more native usage checks failed")

@@ -405,3 +405,44 @@ func TestUsageSkeletonAndProgressRenderers(t *testing.T) {
 		t.Fatalf("renderUsageProgress unexpected: %s", prog)
 	}
 }
+
+func TestUsageProbesAllAccountsInParallel(t *testing.T) {
+	a, out := testApp(t)
+	bin := t.TempDir()
+	put(t, filepath.Join(bin, "agy"), `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+sleep 1
+printf '%s\n' '`+sampleAgyUsage+`'
+`)
+	if err := os.Chmod(filepath.Join(bin, "agy"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	for i, name := range []string{"acc1", "acc2", "acc3", "acc4"} {
+		id := strings.Repeat(string(rune('a'+i)), 32)
+		if err := a.s.update(context.Background(), func(st *state) error {
+			st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: name, ID: id})
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(a.s.root, "profiles", id)
+		if err := privateDir(root); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(root, "antigravity-oauth-token"), "fixture")
+	}
+	start := time.Now()
+	if err := a.run(context.Background(), []string{"usage"}); err != nil {
+		t.Fatal(err)
+	}
+	elapsed := time.Since(start)
+	if elapsed >= 2500*time.Millisecond {
+		t.Fatalf("expected parallel probes (<2.5s), took %v", elapsed)
+	}
+	for _, name := range []string{"acc1", "acc2", "acc3", "acc4"} {
+		if !strings.Contains(out.String(), name) {
+			t.Fatalf("missing %s in parallel output: %s", name, out.String())
+		}
+	}
+}
