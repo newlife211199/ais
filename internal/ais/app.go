@@ -117,7 +117,7 @@ func (a *app) choose(ctx context.Context, options []string) (int, error) {
 	return n, err
 }
 func (a *app) accountCommand(ctx context.Context, args []string) error {
-	if len(args) != 1 && len(args) != 3 && !(args[0] == "add" && len(args) == 5 && args[3] == "--from") {
+	if len(args) != 1 && len(args) != 3 && (args[0] != "add" || len(args) != 5 || args[3] != "--from") {
 		return fmt.Errorf("usage: ais %s [provider name]", args[0])
 	}
 	var provider, name, fromDir string
@@ -214,7 +214,8 @@ func (a *app) verifyLinkedAccount(ctx context.Context, p adapter, root, label st
 		return err
 	}
 	effectiveRoot := root
-	if p.id == "agy" {
+	switch p.id {
+	case "agy":
 		env, envErr := p.environment(a.env, root)
 		if envErr != nil {
 			return envErr
@@ -226,7 +227,7 @@ func (a *app) verifyLinkedAccount(ctx context.Context, p adapter, root, label st
 		if credErr := p.checkSettings(filepath.Dir(credential)); credErr != nil {
 			return credErr
 		}
-	} else if p.id == "codex" {
+	case "codex":
 		resolved, _, linkErr := codexDataRoot(root, a.s.root)
 		if linkErr != nil {
 			return linkErr

@@ -317,6 +317,22 @@ class AISAcceptance(unittest.TestCase):
   self.assertNotIn('Original CLI *',out)
   self.assertEqual(self.state(),before)
 
+ def test_usage_discovers_and_links_external_codex_accounts(self):
+  ext_b=self.home/'.codex-account-b';ext_b.mkdir(mode=0o755)
+  (ext_b/'auth.json').write_text('FIXTURE-CODEX-B');(ext_b/'auth.json').chmod(0o600)
+  (ext_b/'fixture-auth').write_text('FIXTURE-CODEX-B');(ext_b/'fixture-auth').chmod(0o600)
+  ext_3=self.home/'.codex-account-3';ext_3.mkdir(mode=0o755)
+  (ext_3/'auth.json').write_text('FIXTURE-CODEX-3');(ext_3/'auth.json').chmod(0o600)
+  (ext_3/'fixture-auth').write_text('FIXTURE-CODEX-3');(ext_3/'fixture-auth').chmod(0o600)
+  (self.home/'.zshrc').write_text('alias codex2=\'CODEX_HOME="$HOME/.codex-account-b" codex\'\nalias codex3=\'CODEX_HOME="$HOME/.codex-account-3" codex\'\n')
+  self.run_ais('add','codex','client_b','--from',str(ext_b))
+  out=self.run_ais('usage').stdout
+  for item in ('CODEX  2 accounts','client_b *','codex3 (unlinked)'):
+   self.assertIn(item,out)
+  self.assertNotIn('codex2 (unlinked)',out)
+  p=json.loads(self.native_run().stdout)
+  self.assertEqual(os.path.realpath(p['root']),os.path.realpath(str(ext_b)))
+
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']
   self.run_ais('add','codex','personal');self.run_ais('codex','personal')

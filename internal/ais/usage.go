@@ -97,11 +97,7 @@ func (b *quotaOutput) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-func (a *app) agyUsage(ctx context.Context, p adapter, native string, profile profile) ([]quotaGroup, error) {
-	root, err := a.s.profileRoot(profile)
-	if err != nil {
-		return nil, err
-	}
+func (a *app) agyUsageRoot(ctx context.Context, p adapter, native, root string) ([]quotaGroup, error) {
 	if err := p.checkSettings(root); err != nil {
 		return nil, err
 	}
@@ -133,6 +129,14 @@ func (a *app) agyUsage(ctx context.Context, p adapter, native string, profile pr
 		return nil, errors.New("native usage check failed")
 	}
 	return parseAgyUsage(output.Bytes())
+}
+
+func (a *app) agyUsage(ctx context.Context, p adapter, native string, profile profile) ([]quotaGroup, error) {
+	root, err := a.s.profileRoot(profile)
+	if err != nil {
+		return nil, err
+	}
+	return a.agyUsageRoot(ctx, p, native, root)
 }
 
 type codexRateLimitWindow struct {
@@ -408,7 +412,8 @@ func (a *app) agyUsageTargets(ctx context.Context, st state) []usageTarget {
 			profiles = append(profiles, profile)
 		}
 	}
-	if len(profiles) == 0 {
+	unlinked := a.unlinkedAccounts(st, "agy")
+	if len(profiles) == 0 && len(unlinked) == 0 {
 		return nil
 	}
 	p, _ := adapterFor("agy")
@@ -424,7 +429,7 @@ func (a *app) agyUsageTargets(ctx context.Context, st state) []usageTarget {
 			setupError = p.checkVersion(ctx, native)
 		}
 	}
-	targets := make([]usageTarget, 0, len(profiles))
+	targets := make([]usageTarget, 0, len(profiles)+len(unlinked))
 	for _, prof := range profiles {
 		targets = append(targets, usageTarget{
 			name:   prof.Name,
@@ -434,6 +439,18 @@ func (a *app) agyUsageTargets(ctx context.Context, st state) []usageTarget {
 					return nil, setupError
 				}
 				return a.agyUsage(ctx, p, native, prof)
+			},
+		})
+	}
+	for _, acc := range unlinked {
+		targets = append(targets, usageTarget{
+			name:   acc.SuggestedName + " (unlinked)",
+			active: false,
+			probe: func() ([]quotaGroup, error) {
+				if setupError != nil {
+					return nil, setupError
+				}
+				return a.agyUsageRoot(ctx, p, native, acc.DataDir)
 			},
 		})
 	}
@@ -454,18 +471,42 @@ func (a *app) codexUsageTargets(ctx context.Context, st state) []usageTarget {
 		root   func() (string, error)
 	}
 	var candidates []codexCandidate
-	if len(profiles) > 0 {
-		for _, prof := range profiles {
-			candidates = append(candidates, codexCandidate{
-				name:   prof.Name,
-				active: st.Active["codex"] == prof.Name,
-				root: func() (string, error) {
-					return a.s.profileRoot(prof)
-				},
-			})
+	for _, prof := range profiles {
+		candidates = append(candidates, codexCandidate{
+			name:   prof.Name,
+			active: st.Active["codex"] == prof.Name,
+			root: func() (string, error) {
+				root, err := a.s.profileRoot(prof)
+				if err != nil {
+					return "", err
+				}
+				resolved, _, err := codexDataRoot(root, a.s.root)
+				return resolved, err
+			},
+		})
+	}
+	defaultRoot := a.sourceRoot(p)
+	defaultCanonical := canonicalDir(defaultRoot)
+	for _, acc := range a.unlinkedAccounts(st, "codex") {
+		label := acc.SuggestedName + " (unlinked)"
+		active := false
+		if canonicalDir(acc.DataDir) == defaultCanonical {
+			if st.Active["codex"] == "" {
+				label = "Original CLI"
+				active = true
+			} else {
+				label = "Original CLI (unlinked)"
+			}
 		}
-	} else {
-		defaultRoot := a.sourceRoot(p)
+		candidates = append(candidates, codexCandidate{
+			name:   label,
+			active: active,
+			root: func() (string, error) {
+				return acc.DataDir, nil
+			},
+		})
+	}
+	if len(candidates) == 0 {
 		if info, err := os.Lstat(defaultRoot); err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 			candidates = append(candidates, codexCandidate{
 				name:   "Original CLI",

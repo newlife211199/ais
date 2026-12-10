@@ -327,3 +327,60 @@ func TestUsageCodexFailureDoesNotExposeNativeOutput(t *testing.T) {
 		t.Fatalf("failed codex account should mark unavailable: %s", out.String())
 	}
 }
+
+func TestUsageIncludesUnlinkedDiscoveredCodexAndAgyWithoutDuplicates(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+	bin := t.TempDir()
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+
+	// Create 3 external Codex directories: default (~/.codex), ~/.codex-account-b (linked), ~/.codex-account-3 (unlinked).
+	defDir := filepath.Join(a.home, ".codex")
+	dirB := filepath.Join(a.home, ".codex-account-b")
+	dir3 := filepath.Join(a.home, ".codex-account-3")
+	for _, dir := range []string{defDir, dirB, dir3} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(dir, "auth.json"), "{}")
+	}
+	put(t, filepath.Join(a.home, ".zshrc"), "alias codex2='CODEX_HOME=\"$HOME/.codex-account-b\" codex'\nalias codex3='CODEX_HOME=\"$HOME/.codex-account-3\" codex'\n")
+
+	// Register dirB as "work_b" via --from so it must appear ONCE as "work_b *", not duplicated as codex2 (unlinked).
+	put(t, filepath.Join(bin, "codex"), `#!/bin/sh
+if [ "$1" = --version ]; then echo codex-cli 0.172.0; exit 0; fi
+if [ "$1" = login ] && [ "$2" = status ]; then echo "Logged in using ChatGPT"; exit 0; fi
+if [ "$1" != app-server ] || [ "$2" != --stdio ]; then exit 44; fi
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*) printf '{"id":1,"result":{"codexHome":"%s"}}\n' "$CODEX_HOME" ;;
+    *'"method":"account/rateLimits/read"'*)
+      case "$CODEX_HOME" in
+        *"/.codex") printf '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":10,"windowDurationMins":300},"secondary":{"usedPercent":20,"windowDurationMins":10080}}}}\n' ;;
+        *"/.codex-account-b") printf '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":30,"windowDurationMins":300},"secondary":{"usedPercent":40,"windowDurationMins":10080}}}}\n' ;;
+        *"/.codex-account-3") printf '{"id":2,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":50,"windowDurationMins":300},"secondary":{"usedPercent":60,"windowDurationMins":10080}}}}\n' ;;
+      esac
+      exit 0 ;;
+  esac
+done
+`)
+	if err := os.Chmod(filepath.Join(bin, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(ctx, []string{"add", "codex", "work_b", "--from", dirB}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := a.run(ctx, []string{"usage"}); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{"CODEX  3 accounts", "work_b *", "Original CLI (unlinked)", "codex3 (unlinked)", "90.0%", "70.0%", "50.0%"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("usage missing %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "codex2 (unlinked)") {
+		t.Fatalf("linked codex account duplicated as unlinked: %s", got)
+	}
+}
