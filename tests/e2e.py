@@ -52,6 +52,17 @@ if name=='agy' and args==['usage','--json']:
  if not (root/'antigravity-oauth-token').exists():sys.exit(1)
  fraction=0.25 if root.name=='antigravity-cli-2' else 0.75
  print(json.dumps({'status':'SUCCESS','command':{'name':'usage','data':{'groups':[{'name':'Gemini Models','buckets':[{'name':'Weekly Limit Remaining','window':'weekly','remaining_fraction':fraction,'reset_time':'2026-12-13T13:46:47Z'}]}]}}}));sys.exit(0)
+if name=='codex' and args==['app-server','--stdio']:
+ for line in sys.stdin:
+  req=json.loads(line)
+  if req.get('method')=='initialize':
+   print(json.dumps({'id':req['id'],'result':{'codexHome':str(root)}}),flush=True)
+  elif req.get('method')=='account/rateLimits/read':
+   if not (root/'fixture-auth').exists():
+    print(json.dumps({'id':req['id'],'error':{'code':-32600,'message':'codex account authentication required to read rate limits'}}),flush=True);sys.exit(0)
+   used=10 if root.name=='.codex' else 35
+   print(json.dumps({'id':req['id'],'result':{'rateLimits':{'limitId':'codex','primary':{'usedPercent':used,'windowDurationMins':300},'secondary':{'usedPercent':22,'windowDurationMins':10080,'resetsAt':1797429316}}}}),flush=True);sys.exit(0)
+ sys.exit(0)
 if args and args[0]=='--wait':
  print(str(root),flush=True)
  while not pathlib.Path(args[1]).exists():time.sleep(0.01)
@@ -290,6 +301,21 @@ class AISAcceptance(unittest.TestCase):
   plain=tty_usage({'NO_COLOR':'1'})
   self.assertNotIn(b'\x1b[',plain)
   self.assertNotIn('\x1b[',self.run_ais('usage').stdout)
+
+ def test_usage_reads_codex_profiles_and_default(self):
+  default_codex=self.home/'.codex';default_codex.mkdir(mode=0o700)
+  (default_codex/'fixture-auth').write_text('FIXTURE-CODEX-DEFAULT');(default_codex/'fixture-auth').chmod(0o600)
+  default_out=self.run_ais('usage').stdout
+  for item in ('CODEX  1 accounts','Original CLI *','90.0%','78.0%'):
+   self.assertIn(item,default_out)
+  self.run_ais('add','codex','work')
+  self.run_ais('add','codex','personal')
+  before=self.state()
+  out=self.run_ais('usage').stdout
+  for item in ('CODEX  2 accounts','work *','personal','65.0%','78.0%','CLAUDE CODE'):
+   self.assertIn(item,out)
+  self.assertNotIn('Original CLI *',out)
+  self.assertEqual(self.state(),before)
 
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']

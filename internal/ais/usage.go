@@ -360,6 +360,154 @@ func (a *app) codexUsage(ctx context.Context, p adapter, native, root string) ([
 	return parseCodexUsage(result)
 }
 
+type usageTarget struct {
+	name   string
+	active bool
+	probe  func() ([]quotaGroup, error)
+}
+
+func renderUsageSection(out io.Writer, title, colorCode string, targets []usageTarget, colored bool, now time.Time) (bool, error) {
+	if _, err := fmt.Fprintf(out, "\n%s  %d accounts  %s\n", menuPaint(colored, colorCode, title), len(targets), menuPaint(colored, "2", "* active")); err != nil {
+		return false, err
+	}
+	if _, err := fmt.Fprintln(out, menuPaint(colored, "1", "  ACCOUNT / MODEL   5H LEFT / RESET            WEEK LEFT / RESET")); err != nil {
+		return false, err
+	}
+	if len(targets) == 0 {
+		if _, err := fmt.Fprintln(out, "  No registered accounts"); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	failed := false
+	for i, target := range targets {
+		if i > 0 {
+			if _, err := fmt.Fprint(out, usageSeparator(colored)); err != nil {
+				return false, err
+			}
+		}
+		groups, err := target.probe()
+		if err != nil {
+			failed = true
+			if _, writeErr := fmt.Fprint(out, usageProfileRows(target.name, target.active, nil, colored, now)); writeErr != nil {
+				return false, writeErr
+			}
+			continue
+		}
+		if _, writeErr := fmt.Fprint(out, usageProfileRows(target.name, target.active, groups, colored, now)); writeErr != nil {
+			return false, writeErr
+		}
+	}
+	return failed, nil
+}
+
+func (a *app) agyUsageTargets(ctx context.Context, st state) []usageTarget {
+	var profiles []profile
+	for _, profile := range st.Profiles {
+		if profile.Provider == "agy" {
+			profiles = append(profiles, profile)
+		}
+	}
+	if len(profiles) == 0 {
+		return nil
+	}
+	p, _ := adapterFor("agy")
+	native := ""
+	setupError := p.supported()
+	if setupError == nil {
+		var self string
+		self, setupError = os.Executable()
+		if setupError == nil {
+			native, setupError = findNative("agy", envValue(a.env, "PATH"), self)
+		}
+		if setupError == nil {
+			setupError = p.checkVersion(ctx, native)
+		}
+	}
+	targets := make([]usageTarget, 0, len(profiles))
+	for _, prof := range profiles {
+		targets = append(targets, usageTarget{
+			name:   prof.Name,
+			active: st.Active["agy"] == prof.Name,
+			probe: func() ([]quotaGroup, error) {
+				if setupError != nil {
+					return nil, setupError
+				}
+				return a.agyUsage(ctx, p, native, prof)
+			},
+		})
+	}
+	return targets
+}
+
+func (a *app) codexUsageTargets(ctx context.Context, st state) []usageTarget {
+	var profiles []profile
+	for _, prof := range st.Profiles {
+		if prof.Provider == "codex" {
+			profiles = append(profiles, prof)
+		}
+	}
+	p, _ := adapterFor("codex")
+	type codexCandidate struct {
+		name   string
+		active bool
+		root   func() (string, error)
+	}
+	var candidates []codexCandidate
+	if len(profiles) > 0 {
+		for _, prof := range profiles {
+			candidates = append(candidates, codexCandidate{
+				name:   prof.Name,
+				active: st.Active["codex"] == prof.Name,
+				root: func() (string, error) {
+					return a.s.profileRoot(prof)
+				},
+			})
+		}
+	} else {
+		defaultRoot := a.sourceRoot(p)
+		if info, err := os.Lstat(defaultRoot); err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			candidates = append(candidates, codexCandidate{
+				name:   "Original CLI",
+				active: true,
+				root: func() (string, error) {
+					return defaultRoot, nil
+				},
+			})
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	native := ""
+	setupError := p.supported()
+	if setupError == nil {
+		var self string
+		self, setupError = os.Executable()
+		if setupError == nil {
+			native, setupError = findNative("codex", envValue(a.env, "PATH"), self)
+		}
+	}
+	targets := make([]usageTarget, 0, len(candidates))
+	for _, cand := range candidates {
+		targets = append(targets, usageTarget{
+			name:   cand.name,
+			active: cand.active,
+			probe: func() ([]quotaGroup, error) {
+				if setupError != nil {
+					return nil, setupError
+				}
+				root, err := cand.root()
+				if err != nil {
+					return nil, err
+				}
+				return a.codexUsage(ctx, p, native, root)
+			},
+		})
+	}
+	return targets
+}
+
 func (a *app) usage(ctx context.Context) error {
 	st, err := a.s.read()
 	if err != nil {
@@ -371,72 +519,30 @@ func (a *app) usage(ctx context.Context) error {
 	if _, err := fmt.Fprintf(a.out, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST"))); err != nil {
 		return err
 	}
-	var agyProfiles []profile
-	for _, profile := range st.Profiles {
-		if profile.Provider == "agy" {
-			agyProfiles = append(agyProfiles, profile)
-		}
-	}
-	if _, err := fmt.Fprintf(a.out, "\n%s  %d accounts  %s\n", menuPaint(colored, "1;35", "ANTIGRAVITY"), len(agyProfiles), menuPaint(colored, "2", "* active")); err != nil {
+	agyFailed, err := renderUsageSection(a.out, "ANTIGRAVITY", "1;35", a.agyUsageTargets(ctx, st), colored, started)
+	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "1", "  ACCOUNT / MODEL   5H LEFT / RESET            WEEK LEFT / RESET")); err != nil {
-		return err
-	}
-	if len(agyProfiles) == 0 {
-		if _, err := fmt.Fprintln(a.out, "  No registered accounts"); err != nil {
+	codexTargets := a.codexUsageTargets(ctx, st)
+	codexFailed := false
+	if len(codexTargets) > 0 {
+		codexFailed, err = renderUsageSection(a.out, "CODEX", "1;36", codexTargets, colored, started)
+		if err != nil {
 			return err
 		}
 	}
-	var native string
-	var setupError error
-	if len(agyProfiles) > 0 {
-		p, _ := adapterFor("agy")
-		setupError = p.supported()
-		if setupError == nil {
-			var self string
-			self, setupError = os.Executable()
-			if setupError == nil {
-				native, setupError = findNative("agy", envValue(a.env, "PATH"), self)
-			}
-			if setupError == nil {
-				setupError = p.checkVersion(ctx, native)
-			}
-		}
+	otherLines := "\n" + menuPaint(colored, "1;34", "OTHER PROVIDERS")
+	if len(codexTargets) == 0 {
+		otherLines += "\n  CODEX        unavailable  ·  check /status or Settings > Usage"
 	}
-	failed := false
-	for i, profile := range agyProfiles {
-		if i > 0 {
-			if _, err := fmt.Fprint(a.out, usageSeparator(colored)); err != nil {
-				return err
-			}
-		}
-		var groups []quotaGroup
-		var probeErr error
-		if setupError != nil {
-			probeErr = setupError
-		} else {
-			p, _ := adapterFor("agy")
-			groups, probeErr = a.agyUsage(ctx, p, native, profile)
-		}
-		if probeErr != nil {
-			failed = true
-			if _, err := fmt.Fprint(a.out, usageProfileRows(profile.Name, st.Active["agy"] == profile.Name, nil, colored, started)); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := fmt.Fprint(a.out, usageProfileRows(profile.Name, st.Active["agy"] == profile.Name, groups, colored, started)); err != nil {
-			return err
-		}
-	}
-	if _, err := fmt.Fprintln(a.out, "\n"+menuPaint(colored, "1;34", "OTHER PROVIDERS")+"\n  CODEX        unavailable  ·  check /status or Settings > Usage\n  CLAUDE CODE  unavailable  ·  sign in, then /usage\n  OTHER AI     unavailable  ·  no usage adapter"); err != nil {
+	otherLines += "\n  CLAUDE CODE  unavailable  ·  sign in, then /usage\n  OTHER AI     unavailable  ·  no usage adapter"
+	if _, err := fmt.Fprintln(a.out, otherLines); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "2", "  — = reset time not reported by agy · quotas are provider-specific")); err != nil {
+	if _, err := fmt.Fprintln(a.out, menuPaint(colored, "2", "  — = reset time not reported · quotas are provider-specific")); err != nil {
 		return err
 	}
-	if failed {
+	if agyFailed || codexFailed {
 		return errors.New("one or more native usage checks failed")
 	}
 	return nil

@@ -199,3 +199,131 @@ func TestParseCodexUsageRejectsInvalidData(t *testing.T) {
 		}
 	}
 }
+
+func writeFakeCodexUsageScript(t *testing.T, bin string, bodyByRoot map[string]string, failStderr string) {
+	t.Helper()
+	var cases strings.Builder
+	for root, body := range bodyByRoot {
+		cases.WriteString("        \"" + root + "\") printf '{\"id\":2,\"result\":" + body + "}\\n' ;;\n")
+	}
+	errBranch := ""
+	if failStderr != "" {
+		errBranch = "echo '" + failStderr + "' >&2\nexit 8\n"
+	}
+	script := `#!/bin/sh
+if [ "$1" != app-server ] || [ "$2" != --stdio ]; then exit 44; fi
+` + errBranch + `while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"id":1,"result":{"codexHome":"%s"}}\n' "$CODEX_HOME"
+      ;;
+    *'"method":"account/rateLimits/read"'*)
+      printf '{"method":"remoteControl/status/changed","params":{}}\n'
+      case "$CODEX_HOME" in
+` + cases.String() + `        *) printf '{"id":2,"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}}\n' ;;
+      esac
+      exit 0
+      ;;
+  esac
+done
+`
+	put(t, filepath.Join(bin, "codex"), script)
+	if err := os.Chmod(filepath.Join(bin, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUsageRunsNativeForEachCodexProfileWithoutChangingSelection(t *testing.T) {
+	a, out := testApp(t)
+	bin := t.TempDir()
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	roots := map[string]string{}
+	for i, name := range []string{"work", "personal"} {
+		id := strings.Repeat(string(rune('c'+i)), 32)
+		if err := a.s.update(context.Background(), func(st *state) error {
+			st.Profiles = append(st.Profiles, profile{Provider: "codex", Name: name, ID: id})
+			if i == 0 {
+				st.Active["codex"] = name
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(a.s.root, "profiles", id)
+		if err := privateDir(root); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			roots[root] = `{"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":10,"windowDurationMins":300},"secondary":{"usedPercent":25,"windowDurationMins":10080,"resetsAt":1797429316}}}}`
+		} else {
+			roots[root] = `{"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":60,"windowDurationMins":300},"secondary":{"usedPercent":80,"windowDurationMins":10080}}}}`
+		}
+	}
+	writeFakeCodexUsageScript(t, bin, roots, "")
+	before, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.run(context.Background(), []string{"usage"}); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{"CODEX  2 accounts", "work *", "personal", "90.0%", "75.0%", "40.0%", "20.0%", "CLAUDE CODE"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("usage missing %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "check /status or Settings > Usage") {
+		t.Fatalf("CODEX unavailable placeholder still shown when CODEX section rendered: %s", got)
+	}
+	after, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	if err != nil || string(after) != string(before) {
+		t.Fatal("usage changed AIS selection")
+	}
+}
+
+func TestUsageFallsBackToDefaultCodexWhenNoProfilesRegistered(t *testing.T) {
+	a, out := testApp(t)
+	bin := t.TempDir()
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	defaultRoot := filepath.Join(a.home, ".codex")
+	if err := os.MkdirAll(defaultRoot, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeFakeCodexUsageScript(t, bin, map[string]string{
+		defaultRoot: `{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":22,"windowDurationMins":10080}}}`,
+	}, "")
+	if err := a.run(context.Background(), []string{"usage"}); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{"CODEX  1 accounts", "Original CLI *", "100.0%", "78.0%"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("default codex usage missing %q: %s", want, got)
+		}
+	}
+}
+
+func TestUsageCodexFailureDoesNotExposeNativeOutput(t *testing.T) {
+	a, out := testApp(t)
+	bin := t.TempDir()
+	writeFakeCodexUsageScript(t, bin, nil, "SECRET-CODEX-TOKEN")
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	id := strings.Repeat("e", 32)
+	if err := a.s.update(context.Background(), func(st *state) error {
+		st.Profiles = append(st.Profiles, profile{Provider: "codex", Name: "work", ID: id})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(filepath.Join(a.s.root, "profiles", id)); err != nil {
+		t.Fatal(err)
+	}
+	err := a.run(context.Background(), []string{"usage"})
+	if err == nil || strings.Contains(out.String()+err.Error(), "SECRET-CODEX-TOKEN") {
+		t.Fatalf("unsafe native failure: %v %s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "unavailable  ·  run ais doctor") {
+		t.Fatalf("failed codex account should mark unavailable: %s", out.String())
+	}
+}
