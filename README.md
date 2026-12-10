@@ -17,11 +17,11 @@ nghiệm thu live.
 
 Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
 quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc7.tar.gz`.
+file phát hành là `dist/ais-macos-universal-0.1.0-rc8.tar.gz`.
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc7.tar.gz
-cd ais-macos-universal-0.1.0-rc7
+tar -xzf ais-macos-universal-0.1.0-rc8.tar.gz
+cd ais-macos-universal-0.1.0-rc8
 sh install.sh
 ```
 
@@ -57,6 +57,7 @@ ais ls                    # `ais list` cũng dùng được
 ais rm                    # Chọn tài khoản để gỡ khỏi danh sách
 ais login                 # Đăng nhập lại trong vùng xác thực mới
 ais doctor                # Chẩn đoán local, không đọc/in token
+ais usage                 # Hạn mức Antigravity cho từng profile đã liên kết
 
 ais codex
 ais claude
@@ -80,6 +81,16 @@ Trong Terminal, menu hỗ trợ ↑/↓, Enter, gõ số để chọn nhanh và 
 thoát. Provider có màu riêng, dòng được trỏ tới được tô nổi, tài khoản hiện tại
 có nhãn `active`. Đặt `NO_COLOR=1` để tắt màu. Khi pipe/redirect, AIS dùng menu
 số dạng văn bản; Windows tiếp tục dùng menu số trong bản thử nghiệm.
+
+`ais usage` hỏi hạn mức trực tiếp từ CLI Antigravity chính thức cho **từng profile
+đã đăng ký**, kể cả `agy2`–`agy6` đã liên kết. Lệnh hiển thị phần trăm còn lại
+theo nhóm model và cửa sổ 5 giờ/tuần, cùng giờ đặt lại nếu CLI cung cấp. Lệnh
+có thể kết nối Google và để `agy` tự refresh phiên đăng nhập; AIS không lưu kết
+quả, không chuyển tài khoản, không gửi prompt và không in token. Profile lỗi được
+ghi `unavailable` và lệnh trả mã lỗi. Codex, Claude Code và các AI khác hiện ghi
+rõ chưa có adapter usage trong AIS; số 0 không có nghĩa là hết hạn mức. Hạn mức
+gói đăng ký và chi phí API là hai loại dữ liệu khác nhau, không cộng chung.
+Nguồn dữ liệu: [lệnh `agy usage --json` chính thức](https://antigravity.google/docs/cli/commands/usage/).
 
 Các dạng không tương tác: `ais login codex work`, `ais rm claude max01`.
 Tên profile: 1–48 ký tự chữ thường, số, `-`, `_`; bắt đầu bằng chữ/số.

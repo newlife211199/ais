@@ -20,7 +20,10 @@ Native status output is inspected in memory to identify the sign-in method.
   a registry change. Old, removed or interrupted roots may contain credentials;
   they are retained until offline native logout and deletion.
 - CLI arguments are passed as an argv array. No eval, shell command construction,
-  token rotation, quota scraping, credential cloning or network client in AIS.
+  token rotation, credential cloning or network client in AIS. The optional
+  `ais usage` command runs the official native `agy usage --json` separately
+  for each registered profile; native stderr is suppressed and AIS persists no
+  usage data. Native `agy` may refresh its own credential during this check.
 - Claude known auth override environment/settings are rejected. Codex and Claude
   status must indicate supported OAuth, not merely any successful native status.
 - Existing native binaries and original configuration files are never replaced.

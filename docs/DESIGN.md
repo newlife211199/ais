@@ -1,7 +1,16 @@
 # AIS design — 2026-12-09
 
 AIS is a local account selector, not an AI client. Go standard library only;
-JSON registry; no network code, database, proxy, telemetry, daemon or paid CI.
+JSON registry; no AIS network client, database, proxy, telemetry, daemon or paid CI.
+
+`ais usage` is a one-shot native quota check that never writes AIS state. For each registered
+Antigravity profile, AIS validates its existing isolated root, then runs the
+official `agy usage --json` under that root. It parses only model-group quota,
+remaining fraction and reset time, suppresses native stderr, and never stores
+quota snapshots or credentials. A failed check is marked unavailable; Codex,
+Claude and other detected AI are not assigned fabricated zeroes. Native `agy`
+may contact Google and refresh its own credentials. This command never switches
+the selected profile and does not invoke model inference.
 
 ## Decision
 

@@ -1,7 +1,8 @@
 # Technical research — 2026-12-09
 
-Research is separated from live validation. No model inference, quota probes or billable APIs are used. The Antigravity
-follow-up invokes native `models` metadata commands; native may contact Google
+Research is separated from live validation. No model inference or billable model APIs are used. The Antigravity
+follow-up invokes native `models` metadata commands and, since 0.1.0-rc8,
+`agy usage --json` for registered accounts; native may contact Google
 and refresh its existing credentials. AIS itself has no network client. Native OAuth may start
 its own temporary callback listener; this is the provider's official login flow,
 not an AIS server or background service.

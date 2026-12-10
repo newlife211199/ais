@@ -1,6 +1,7 @@
-# Báo cáo nghiệm thu AIS 0.1.0-rc7
+# Báo cáo nghiệm thu AIS 0.1.0-rc8
 
-Ngày: **2026-12-09**, múi giờ Asia/Ho_Chi_Minh.
+Ngày: **2026-12-10**, múi giờ Asia/Ho_Chi_Minh. Các mục không ghi RC8
+giữ nguyên bằng chứng từ RC7 ngày 2026-12-09.
 
 **Kết luận: có bản RC chạy được; chưa nghiệm thu đầy đủ toàn bộ yêu cầu gốc.**
 Không đánh đồng test fixture với OAuth thật hay cross-build với chạy thật.
@@ -19,7 +20,10 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 - Fresh-root login/re-login; switch chỉ cập nhật lựa chọn. Root cũ được giữ lại;
   nested native CLI kế thừa tài khoản phiên cha kể cả sau đổi lựa chọn hoặc rm.
 - Shim thay thế tiến trình bằng CLI thật trên macOS/Linux; không proxy, agent server,
-  background service, auto-rotation, quota API hay model request của AIS.
+  background service, auto-rotation, quota API trực tiếp hay model request của AIS.
+- `ais usage` hỏi hạn mức bằng `agy usage --json` trên từng root Antigravity đã
+  đăng ký; không đọc nội dung credential, không lưu quota, không đổi lựa chọn.
+  CLI native có thể liên hệ Google và tự refresh token.
 - Installer/uninstaller local, shell integration cho zsh/bash/POSIX PATH, tài liệu
   dọn dữ liệu/Keychain bằng native logout sau khi đóng mọi phiên.
 - `ais ls`/`doctor` quét CLI AI đã biết trên PATH và app AI đã biết; tài khoản
@@ -34,8 +38,8 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Hạng mục | Kết quả / phạm vi bằng chứng |
 |---|---|
 | Unit + race | `go test -race ./...` PASS; storage, concurrent updates, adapters, menu, diagnostics, rollback, permissions, oversized/invalid JSON, credential exclusion |
-| E2E macOS ARM64 | 19 kịch bản subprocess PASS với fixture CLI, gồm phím ↑/↓, màu/NO_COLOR, khôi phục Terminal, liên kết `agy2` và giữ token khi `rm` |
-| E2E macOS Intel | 19 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
+| E2E macOS ARM64 | 20 kịch bản subprocess PASS với fixture CLI, gồm phím ↑/↓, màu/NO_COLOR, khôi phục Terminal, liên kết `agy2`, giữ token khi `rm` và usage nhiều profile |
+| E2E macOS Intel | 20 kịch bản subprocess PASS trên binary amd64 qua Rosetta; không phải máy Intel vật lý |
 | Crash recovery | Kill login không commit; kill writer không để JSON dở; kernel lock được giải phóng sau crash |
 | Đồng thời | Hai fixture account/root giữ độc lập khi switch/re-login/rm; nested launch giữ root của phiên cha |
 | CLI transport | Giữ argv (space/quote/ký tự shell/empty argument), stdin, cwd, HOME, PID qua exec, SIGTERM và exit code |
@@ -46,6 +50,7 @@ Không đánh đồng test fixture với OAuth thật hay cross-build với ch�
 | Coverage | Gộp unit + subprocess từ build instrumented mới bằng `make coverage`; 79,8% statement coverage cho core; 100% main, kết quả ở `test-results/coverage.out` |
 | Cross-build | 6 target thành công, CGO_ENABLED=0; Linux/Windows chưa chạy runtime |
 | Đóng gói macOS | Gói Universal được giải nén, kiểm tra hai kiến trúc, cài và gỡ offline trong HOME tạm; native CLI và dữ liệu tài khoản fixture còn nguyên |
+| Usage RC8 | Unit test parser JSON, dữ liệu lỗi và chặn native stderr chứa secret; E2E đọc managed và linked profile, state/token fixture không đổi |
 
 E2E fixture tạo dữ liệu **FIXTURE-NOT-A-REAL-TOKEN**, không sử dụng dịch vụ AI.
 Coverage của đường exec thành công không được Go flush trước thay thế process;
@@ -81,6 +86,11 @@ Antigravity agy 1.5.27.
   đã siết về 700 trước khi liên kết. Cả năm profile qua `doctor --auth`; metadata
   AIS chỉ chứa tên app-data-dir và không có token copy. `agy7` không có token nên
   chỉ được hiển thị, không được đăng ký như tài khoản.
+- **Usage RC8:** `agy 1.5.27 usage --json` được kiểm tra trên máy thật. Binary
+  RC8 đã cài đọc hạn mức thành công cho bảy profile Antigravity (`agy2`–`agy6`,
+  `google01`, `google02`), thoát mã 0; `state.json` giống byte trước/sau phép
+  kiểm tra. Không kiểm chứng được usage Claude vì chưa có tài khoản; Codex và
+  Claude chỉ hiển thị trạng thái chưa hỗ trợ, không nội suy từ API billing.
 
 ## Dung lượng và tốc độ quan sát
 

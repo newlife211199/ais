@@ -48,6 +48,10 @@ if args==['login'] or args==['auth','login','--claudeai'] or (name=='agy' and ar
 if args==['login','status'] or args==['auth','status'] or (name=='agy' and args==['models']):
  ok=(root/('antigravity-oauth-token' if name=='agy' else 'fixture-auth')).exists()
  print(('Logged in using ChatGPT' if ok else 'Not logged in') if name=='codex' else (('models available' if ok else 'Please sign in to view available models.') if name=='agy' else json.dumps({'loggedIn':ok,'authMethod':'claude.ai' if ok else 'none','apiProvider':'firstParty'})));sys.exit(0 if ok else 1)
+if name=='agy' and args==['usage','--json']:
+ if not (root/'antigravity-oauth-token').exists():sys.exit(1)
+ fraction=0.25 if root.name=='antigravity-cli-2' else 0.75
+ print(json.dumps({'status':'SUCCESS','command':{'name':'usage','data':{'groups':[{'name':'Gemini Models','buckets':[{'name':'Weekly Limit Remaining','window':'weekly','remaining_fraction':fraction,'reset_time':'2026-12-13T13:46:47Z'}]}]}}}));sys.exit(0)
 if args and args[0]=='--wait':
  print(str(root),flush=True)
  while not pathlib.Path(args[1]).exists():time.sleep(0.01)
@@ -246,6 +250,19 @@ class AISAcceptance(unittest.TestCase):
   profile=next(x for x in self.state()['profiles'] if x['provider']=='agy')
   self.assertFalse((self.home/'.ais/profiles'/profile['id']/'antigravity-oauth-token').exists())
   self.run_ais('rm','agy','agy2');self.assertTrue(token.exists())
+
+ def test_usage_reads_managed_and_linked_accounts_without_switching(self):
+  self.run_ais('add','agy','google01')
+  appdir=self.home/'.gemini/antigravity-cli-2';appdir.mkdir(parents=True,mode=0o700)
+  token=appdir/'antigravity-oauth-token';token.write_text('EXISTING-FIXTURE-CREDENTIAL');token.chmod(0o600)
+  wrapper=self.native/'agy2';wrapper.write_text('#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec '+str(self.native/'agy')+' --app_data_dir=antigravity-cli-2 "$@"\n');wrapper.chmod(0o700)
+  self.run_ais('add','agy','agy2')
+  before=self.state()
+  result=self.run_ais('usage')
+  for item in ('google01','agy2','weekly 25.0%','weekly 75.0%','Gemini Models','CODEX','CLAUDE CODE'):
+   self.assertIn(item,result.stdout)
+  self.assertEqual(self.state(),before)
+  self.assertEqual(token.read_text(),'EXISTING-FIXTURE-CREDENTIAL')
 
  def test_nested_launch_keeps_parent_profile(self):
   self.run_ais('add','codex','work');root_a=json.loads(self.native_run().stdout)['root']

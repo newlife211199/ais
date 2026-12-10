@@ -23,6 +23,7 @@ const help = `AIS — AI Switch
   ais rm [provider name]     Remove from selection; retain session data
   ais login [provider name] Reauthenticate in a new isolated directory
   ais doctor [--auth]        Offline diagnostics; optional native auth checks
+  ais usage                  Read native quota for registered Antigravity accounts
   ais codex [name]           Select Codex account
   ais claude [name]          Select Claude account
   ais agy [name]             Select an Antigravity account (macOS agy 1.5.27)
@@ -69,6 +70,11 @@ func (a *app) run(ctx context.Context, args []string) error {
 			return errors.New("usage: ais doctor [--auth]")
 		}
 		return a.doctor(ctx, len(args) == 2)
+	case "usage":
+		if len(args) != 1 {
+			return errors.New("usage: ais usage")
+		}
+		return a.usage(ctx)
 	case "add", "rm", "login":
 		return a.accountCommand(ctx, args)
 	case "codex", "claude", "agy":
