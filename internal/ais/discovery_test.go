@@ -196,3 +196,66 @@ exit 41
 		t.Fatalf("doctor suggested re-adding already registered renamed slot: %s", doctorOut)
 	}
 }
+
+func TestDiscoverAccountsFindsArbitraryCodexAndAgyWithoutNameRegex(t *testing.T) {
+	home := t.TempDir()
+	bin := t.TempDir()
+	nativeAgy := filepath.Join(bin, "agy")
+	put(t, nativeAgy, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(nativeAgy, 0700); err != nil {
+		t.Fatal(err)
+	}
+	nativeCodex := filepath.Join(bin, "codex")
+	put(t, nativeCodex, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(nativeCodex, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Custom Codex directories with 0755 dir + 0600 auth.json, plus alias and wrapper.
+	codexB := filepath.Join(home, ".codex-account-b")
+	if err := os.MkdirAll(codexB, 0755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(codexB, "auth.json"), "{}")
+	codexCustom := filepath.Join(home, "my-codex-work")
+	if err := os.MkdirAll(codexCustom, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(codexCustom, "auth.json"), "{}")
+	put(t, filepath.Join(home, ".zshrc"), "alias codex2='CODEX_HOME=\"$HOME/.codex-account-b\" codex'\n")
+	codexWrap := filepath.Join(bin, "codex-work")
+	put(t, codexWrap, "#!/bin/sh\nexport CODEX_HOME=\""+codexCustom+"\"\nexec "+nativeCodex+" \"$@\"\n")
+	if err := os.Chmod(codexWrap, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Arbitrary Antigravity directory and wrapper not matching ^agy[2-9]...$.
+	agyCustom := filepath.Join(home, ".gemini", "my-custom-agy")
+	if err := os.MkdirAll(agyCustom, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(agyCustom, "antigravity-oauth-token"), "fixture")
+	agyWrap := filepath.Join(bin, "agy-work")
+	put(t, agyWrap, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+nativeAgy+" --app_data_dir=my-custom-agy \"$@\"\n")
+	if err := os.Chmod(agyWrap, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	found := discoverAccounts(home, bin, "")
+	byDir := map[string]discoveredAccount{}
+	for _, acc := range found {
+		byDir[acc.DataDir] = acc
+	}
+	if len(byDir) != 3 {
+		t.Fatalf("expected 3 deduplicated accounts, got %d: %#v", len(byDir), found)
+	}
+	if acc, ok := byDir[canonicalDir(codexB)]; !ok || acc.Provider != "codex" || acc.SuggestedName != "codex2" || acc.PermissionOK {
+		t.Fatalf("unexpected codex-account-b discovery: %#v", acc)
+	}
+	if acc, ok := byDir[canonicalDir(codexCustom)]; !ok || acc.Provider != "codex" || acc.SuggestedName != "codex-work" || !acc.PermissionOK {
+		t.Fatalf("unexpected custom codex discovery: %#v", acc)
+	}
+	if acc, ok := byDir[canonicalDir(agyCustom)]; !ok || acc.Provider != "agy" || acc.SuggestedName != "agy-work" || !acc.PermissionOK {
+		t.Fatalf("unexpected custom agy discovery: %#v", acc)
+	}
+}
