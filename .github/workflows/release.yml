@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish Release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run CLI tests and package verification
+        env:
+          AIS_VERSION: ${{ steps.version.outputs.value }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          make vet
+          make test
+          make package-check VERSION="$VERSION"
+
+      - name: Install desktop frontend dependencies and test
+        working-directory: desktop/frontend
+        run: npm ci
+
+      - name: Build and package AIS Desktop
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          make desktop-package VERSION="$VERSION"
+          make desktop-test
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          files: |
+            dist/ais-macos-universal-${{ steps.version.outputs.value }}.tar.gz
+            dist/ais-desktop-macos-*-${{ steps.version.outputs.value }}.tar.gz
+            dist/ais-darwin-amd64
+            dist/ais-darwin-arm64
+            dist/ais-linux-amd64
+            dist/ais-linux-arm64
+            dist/ais-windows-amd64.exe
+            dist/ais-windows-arm64.exe
+            dist/SHA256SUMS
+            dist/PACKAGE_SHA256SUMS
+            dist/DESKTOP_SHA256SUMS
