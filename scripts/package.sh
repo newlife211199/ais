@@ -3,7 +3,7 @@
 set -eu
 umask 022
 cd "$(dirname "$0")/.."
-version=${AIS_VERSION:-0.1.0-rc9}
+version=${AIS_VERSION:-0.1.0-rc10}
 name=ais-macos-universal-$version
 win_name=ais-windows-$version
 for arch in arm64 amd64; do

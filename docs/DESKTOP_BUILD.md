@@ -52,13 +52,13 @@ npx tsc --noEmit
 npm run build
 cd ..
 $env:CGO_ENABLED = "0"
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc10" -o bin\ais-desktop.exe .
 ```
 
 Outputs on macOS:
 - `desktop/bin/ais-desktop` (standalone binary, ~8.4 MiB)
 - `desktop/bin/AIS.app` (macOS app bundle, ~10.0 MiB)
-- `dist/ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` + `dist/DESKTOP_SHA256SUMS`
+- `dist/ais-desktop-macos-arm64-0.1.0-rc10.tar.gz` + `dist/DESKTOP_SHA256SUMS`
 
 Output on Windows:
 - `desktop\bin\ais-desktop.exe` (standalone GUI binary)

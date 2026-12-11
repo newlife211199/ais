@@ -2,9 +2,9 @@
 
 ## Installation (macOS)
 
-1. Extract `dist/ais-desktop-macos-arm64-0.1.0-rc9.tar.gz`:
+1. Extract `dist/ais-desktop-macos-arm64-0.1.0-rc10.tar.gz`:
    ```sh
-   tar -xzf ais-desktop-macos-arm64-0.1.0-rc9.tar.gz
+   tar -xzf ais-desktop-macos-arm64-0.1.0-rc10.tar.gz
    ```
 2. Drag `AIS.app` to `/Applications` (or run directly from the extracted folder).
 3. No Go, Node.js, or background service installation is required. Native CLIs (`codex`, `claude`, `agy`) and existing `~/.ais` state are used directly without modifying original configurations.

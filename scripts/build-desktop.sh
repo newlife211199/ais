@@ -2,7 +2,7 @@
 # Build AIS Desktop locally using pinned Go + Vite dependencies.
 set -eu
 cd "$(dirname "$0")/../desktop"
-version=${AIS_VERSION:-0.1.0-rc9}
+version=${AIS_VERSION:-0.1.0-rc10}
 
 (cd frontend && npx tsc --noEmit && npm run build)
 

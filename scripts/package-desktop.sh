@@ -3,7 +3,7 @@
 set -eu
 umask 022
 cd "$(dirname "$0")/.."
-version=${AIS_VERSION:-0.1.0-rc9}
+version=${AIS_VERSION:-0.1.0-rc10}
 arch=$(go env GOARCH)
 
 AIS_VERSION="$version" sh scripts/build-desktop.sh

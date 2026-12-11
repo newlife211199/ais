@@ -22,7 +22,7 @@ function Resolve-Version {
             return $Matches[1].TrimStart("v")
         }
     } catch {}
-    throw "Could not determine latest release version (set `$env:AIS_VERSION = '0.1.0-rc9' and retry)."
+    throw "Could not determine latest release version (set `$env:AIS_VERSION = '0.1.0-rc10' and retry)."
 }
 
 function Assert-Checksum([string]$FilePath, [string]$AssetName, [string]$SumsPath) {

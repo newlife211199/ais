@@ -18,7 +18,7 @@ import (
 )
 
 // Version is injected at build time.
-var Version = "0.1.0-rc9"
+var Version = "0.1.0-rc10"
 
 var qaHook func(*application.App, *application.WebviewWindow, *AISDesktopService)
 

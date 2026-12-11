@@ -10,7 +10,7 @@ import zipfile
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VERSION = os.environ.get("AIS_VERSION", "0.1.0-rc9")
+VERSION = os.environ.get("AIS_VERSION", "0.1.0-rc10")
 ARCHIVE = ROOT / "dist" / f"ais-macos-universal-{VERSION}.tar.gz"
 WIN_ARCHIVE = ROOT / "dist" / f"ais-windows-{VERSION}.zip"
 

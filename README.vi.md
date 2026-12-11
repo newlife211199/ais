@@ -21,7 +21,7 @@ bình thường, đi kèm ứng dụng **AIS Desktop** siêu nhẹ (Wails v3 + V
 Một binary CLI, thư viện chuẩn Go, JSON và filesystem local. Không proxy,
 database, telemetry, server hoặc background service cho CLI.
 
-**Trạng thái: release candidate (`0.1.0-rc9`), chưa nghiệm thu toàn bộ ba provider.** Codex,
+**Trạng thái: release candidate (`0.1.0-rc10`), chưa nghiệm thu toàn bộ ba provider.** Codex,
 Claude Code và Antigravity có adapter cách ly. Antigravity mới kiểm chứng ranh giới
 thư mục trên macOS/agy 1.5.27; OAuth thật của hai profile AIS đã được xác nhận; onboarding tương tác và refresh
 dài hạn còn chờ nghiệm thu. Bằng chứng cụ thể ở
@@ -87,8 +87,8 @@ Mở **Terminal mới** và chạy `ais doctor` (hoặc mở **AIS** từ Start 
 <summary><strong>Cài thủ công từ file tải về &amp; Build từ source</strong></summary>
 
 **Cài offline từ [GitHub Releases](https://github.com/newlife211199/ais/releases):**
-- **macOS:** Giải nén `ais-macos-universal-0.1.0-rc9.tar.gz`, `cd` vào thư mục vừa giải nén và chạy `sh install.sh`. Với Desktop, giải nén `ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` rồi kéo `AIS.app` vào `/Applications` (xem [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
-- **Windows:** Giải nén `ais-windows-0.1.0-rc9.zip` và chạy `powershell -ExecutionPolicy Bypass -File install.ps1`.
+- **macOS:** Giải nén `ais-macos-universal-0.1.0-rc10.tar.gz`, `cd` vào thư mục vừa giải nén và chạy `sh install.sh`. Với Desktop, giải nén `ais-desktop-macos-arm64-0.1.0-rc10.tar.gz` rồi kéo `AIS.app` vào `/Applications` (xem [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
+- **Windows:** Giải nén `ais-windows-0.1.0-rc10.zip` và chạy `powershell -ExecutionPolicy Bypass -File install.ps1`.
 - **Linux:** Tải `ais-linux-amd64` (hoặc `ais-linux-arm64`) và chạy `sh scripts/install.sh ./ais-linux-amd64`.
 
 **Build từ source (yêu cầu Go >= 1.25, và Node.js >= 20 cho AIS Desktop):**
@@ -105,7 +105,7 @@ make desktop-build
 
 ```powershell
 # CLI (Windows PowerShell)
-go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
+go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc10" -o dist\ais.exe .\cmd\ais
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
 ```
 

@@ -57,7 +57,7 @@ resolve_version() {
   if [ -z "$tag" ] && html=$(curl -fsSL "https://github.com/$REPO/releases" 2>/dev/null); then
     tag=$(printf '%s' "$html" | sed -n 's|.*/releases/tag/\(v[^"/?#]*\).*|\1|p' | head -n 1)
   fi
-  [ -n "$tag" ] || fail "Could not determine latest release version (set AIS_VERSION=0.1.0-rc9 and retry)"
+  [ -n "$tag" ] || fail "Could not determine latest release version (set AIS_VERSION=0.1.0-rc10 and retry)"
   printf '%s\n' "${tag#v}"
 }
 

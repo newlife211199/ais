@@ -1,5 +1,5 @@
 .PHONY: build test vet lint release package package-check clean coverage desktop-build desktop-test desktop-package
-VERSION ?= 0.1.0-rc9
+VERSION ?= 0.1.0-rc10
 build:
 	go build -trimpath -ldflags='-s -w -X ais/internal/ais.Version=$(VERSION)' -o dist/ais ./cmd/ais
 test: build

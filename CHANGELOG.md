@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-rc10 (2026-12-11)
+
+### Added
+- **One-Command Installers**: Added `install.sh` (macOS/Linux CLI + macOS Apple Silicon `AIS.app`) and `install.ps1` (Windows CLI + `ais-desktop.exe` + Start Menu shortcut), with SHA256 verification against release checksums.
+- **Windows Packaging & Install Scripts**: Added `scripts/install.ps1`, `scripts/uninstall.ps1`, offline `ais-windows-<version>.zip`, and cross-compiled `ais-desktop-windows-<amd64|arm64>-<version>.zip` (`CGO_ENABLED=0` pure Go build) in `scripts/package.sh`, `scripts/package-desktop.sh`, and `.github/workflows/release.yml`.
+
 ## 0.1.0-rc9 + AIS Desktop (2026-12-10)
 
 ### Added

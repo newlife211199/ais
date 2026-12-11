@@ -20,7 +20,7 @@
 
 It includes both a zero-dependency **Go CLI + process-replacing PATH shim** and an optional ultra-lightweight **AIS Desktop** app (Wails v3 + Vanilla TypeScript). No proxy, no local server, no database, no telemetry, and no background daemon required for the CLI.
 
-> **Project Status:** Release candidate (`0.1.0-rc9`). Codex, Claude Code, and Antigravity have isolated adapters. Antigravity directory boundaries and two live AIS OAuth profiles have been validated on macOS (`agy` 1.5.27); interactive onboarding and long-running native refresh remain acceptance gates. See [ACCEPTANCE.md](docs/ACCEPTANCE.md) and [ANTIGRAVITY.md](docs/ANTIGRAVITY.md).
+> **Project Status:** Release candidate (`0.1.0-rc10`). Codex, Claude Code, and Antigravity have isolated adapters. Antigravity directory boundaries and two live AIS OAuth profiles have been validated on macOS (`agy` 1.5.27); interactive onboarding and long-running native refresh remain acceptance gates. See [ACCEPTANCE.md](docs/ACCEPTANCE.md) and [ANTIGRAVITY.md](docs/ANTIGRAVITY.md).
 
 ---
 
@@ -101,8 +101,8 @@ Open a **new terminal** and run `ais doctor` (or launch **AIS** from the Start M
 <summary><strong>Manual Archive Install &amp; Build from Source</strong></summary>
 
 **Manual Offline Archive ([GitHub Releases](https://github.com/newlife211199/ais/releases)):**
-- **macOS:** Extract `ais-macos-universal-0.1.0-rc9.tar.gz`, `cd` into it, and run `sh install.sh`. For Desktop, extract `ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` and drag `AIS.app` to `/Applications` (see [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
-- **Windows:** Extract `ais-windows-0.1.0-rc9.zip` and run `powershell -ExecutionPolicy Bypass -File install.ps1`.
+- **macOS:** Extract `ais-macos-universal-0.1.0-rc10.tar.gz`, `cd` into it, and run `sh install.sh`. For Desktop, extract `ais-desktop-macos-arm64-0.1.0-rc10.tar.gz` and drag `AIS.app` to `/Applications` (see [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
+- **Windows:** Extract `ais-windows-0.1.0-rc10.zip` and run `powershell -ExecutionPolicy Bypass -File install.ps1`.
 - **Linux:** Download `ais-linux-amd64` (or `ais-linux-arm64`) and run `sh scripts/install.sh ./ais-linux-amd64`.
 
 **Build from Source (requires Go >= 1.25, and Node.js >= 20 for AIS Desktop):**
@@ -119,7 +119,7 @@ make desktop-build
 
 ```powershell
 # CLI (Windows PowerShell)
-go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
+go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc10" -o dist\ais.exe .\cmd\ais
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
 ```
 
