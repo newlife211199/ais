@@ -51,11 +51,15 @@ resolve_version() {
     return
   fi
   tag=""
-  if api_json=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=1" 2>/dev/null); then
-    tag=$(printf '%s' "$api_json" | tr ',' '\n' | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  if atom=$(curl -fsSL "https://github.com/$REPO/releases.atom" 2>/dev/null); then
+    tag=$(printf '%s' "$atom" | sed -n 's|.*/releases/tag/\(v[^"/?#<]*\).*|\1|p' | head -n 1)
   fi
-  if [ -z "$tag" ] && html=$(curl -fsSL "https://github.com/$REPO/releases" 2>/dev/null); then
-    tag=$(printf '%s' "$html" | sed -n 's|.*/releases/tag/\(v[^"/?#]*\).*|\1|p' | head -n 1)
+  if [ -z "$tag" ] && api_json=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=20" 2>/dev/null); then
+    tag=$(printf '%s' "$api_json" | tr ',' '\n' | awk -F'"' '
+      /"tag_name"/ { for (i=1;i<=NF;i++) if ($i=="tag_name") t=$(i+2) }
+      /"published_at"/ { for (i=1;i<=NF;i++) if ($i=="published_at") { p=$(i+2); if (t!="" && p>best) { best=p; res=t } } t="" }
+      END { if (res!="") print res }
+    ')
   fi
   [ -n "$tag" ] || fail "Could not determine latest release version (set AIS_VERSION=0.1.0-rc10 and retry)"
   printf '%s\n' "${tag#v}"

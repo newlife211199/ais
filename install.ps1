@@ -11,15 +11,16 @@ function Resolve-Version {
         return $env:AIS_VERSION.TrimStart("v")
     }
     try {
-        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=1" -Headers @{ "User-Agent" = "ais-installer" }
-        if ($releases -and $releases[0].tag_name) {
-            return $releases[0].tag_name.TrimStart("v")
+        $atom = (Invoke-WebRequest -Uri "https://github.com/$Repo/releases.atom" -UseBasicParsing).Content
+        if ($atom -match '<entry>[\s\S]*?/releases/tag/(v[^"/?#<]+)') {
+            return $Matches[1].TrimStart("v")
         }
     } catch {}
     try {
-        $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing
-        if ($resp.Content -match '/releases/tag/(v[^"/?#]+)') {
-            return $Matches[1].TrimStart("v")
+        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=20" -Headers @{ "User-Agent" = "ais-installer" }
+        $latest = $releases | Where-Object { -not $_.draft } | Sort-Object { [DateTime]::Parse($_.published_at) } -Descending | Select-Object -First 1
+        if ($latest -and $latest.tag_name) {
+            return $latest.tag_name.TrimStart("v")
         }
     } catch {}
     throw "Could not determine latest release version (set `$env:AIS_VERSION = '0.1.0-rc10' and retry)."
