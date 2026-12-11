@@ -75,13 +75,13 @@ Mở **Terminal mới** và chạy `ais doctor`. *(Tự kiểm tra SHA256 theo c
 
 ### Windows (Cài nhanh 1 lệnh, Thử nghiệm)
 
-Cài đặt **AIS CLI** và shim `codex`/`claude` vào `%LOCALAPPDATA%\ais\bin` và tự động thêm vào User `PATH`:
+Cài đặt **AIS CLI**, các shim `codex`/`claude` và **AIS Desktop** (`ais-desktop.exe` + shortcut `AIS` trong Start Menu, khi bản release có gói Desktop) vào `%LOCALAPPDATA%\ais\bin` và tự động thêm vào User `PATH`:
 
 ```powershell
 irm https://raw.githubusercontent.com/newlife211199/ais/main/install.ps1 | iex
 ```
 
-Mở **Terminal mới** và chạy `ais doctor`. *(Bản Windows ở mức thử nghiệm, dùng menu số, yêu cầu CLI gốc dạng `.exe` trên `PATH`; profile `agy` chỉ hỗ trợ trên macOS.)*
+Mở **Terminal mới** và chạy `ais doctor` (hoặc mở **AIS** từ Start Menu). *(Đặt `$env:AIS_NO_DESKTOP = "1"` nếu chỉ muốn cài CLI. Bản Windows ở mức thử nghiệm, dùng menu số, yêu cầu CLI gốc dạng `.exe` trên `PATH`; profile `agy` chỉ hỗ trợ trên macOS.)*
 
 <details>
 <summary><strong>Cài thủ công từ file tải về &amp; Build từ source</strong></summary>

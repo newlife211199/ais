@@ -89,13 +89,13 @@ Open a **new Terminal** and run `ais doctor`. *(Verifies SHA256 against release 
 
 ### Windows (1-Command Install, Experimental)
 
-Installs **AIS CLI** and `codex`/`claude` shims into `%LOCALAPPDATA%\ais\bin` and adds it to User `PATH`:
+Installs **AIS CLI**, `codex`/`claude` shims, and **AIS Desktop** (`ais-desktop.exe` + Start Menu shortcut `AIS`, when available in the release) into `%LOCALAPPDATA%\ais\bin` and adds it to User `PATH`:
 
 ```powershell
 irm https://raw.githubusercontent.com/newlife211199/ais/main/install.ps1 | iex
 ```
 
-Open a **new terminal** and run `ais doctor`. *(Windows support is experimental and uses the numbered text menu; native `.exe` CLIs are required on `PATH`; managed `agy` profiles require macOS.)*
+Open a **new terminal** and run `ais doctor` (or launch **AIS** from the Start Menu). *(Set `$env:AIS_NO_DESKTOP = "1"` to install CLI only. Windows support is experimental and uses the numbered text menu; native `.exe` CLIs are required on `PATH`; managed `agy` profiles require macOS.)*
 
 <details>
 <summary><strong>Manual Archive Install &amp; Build from Source</strong></summary>

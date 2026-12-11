@@ -28,7 +28,7 @@ case "$os" in
     printf 'Built desktop/bin/AIS.app (%s/%s)\n' "$os" "$arch"
     ;;
   windows)
-    CGO_ENABLED=1 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=$version" -o bin/ais-desktop.exe .
+    CGO_ENABLED=0 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=$version" -o bin/ais-desktop.exe .
     printf 'Built desktop/bin/ais-desktop.exe (%s/%s)\n' "$os" "$arch"
     ;;
   *)

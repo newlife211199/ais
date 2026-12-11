@@ -11,7 +11,7 @@
 - **Platform native toolchain**:
   - macOS: Xcode Command Line Tools (`clang`, `codesign`, `Cocoa` & `WebKit` frameworks)
   - Linux: `webkit2gtk-4.1` & `gtk3` development headers (not runtime-tested in this environment)
-  - Windows: MSVC / MinGW + WebView2 runtime (not runtime-tested in this environment)
+  - Windows: WebView2 runtime (`CGO_ENABLED=0` pure Go build; not runtime-tested in this environment)
 
 ## Pinned Dependencies
 
@@ -43,7 +43,7 @@ cd desktop && wails3 generate bindings -ts -d frontend/bindings
 
 ### Windows Build (PowerShell, Experimental)
 
-Requires **Go >= 1.25**, **Node.js >= 20**, a C compiler (`gcc` via MinGW/MSYS2 or MSVC), and the WebView2 runtime:
+Requires **Go >= 1.25**, **Node.js >= 20**, and the WebView2 runtime:
 
 ```powershell
 cd desktop\frontend
@@ -51,7 +51,7 @@ npm ci
 npx tsc --noEmit
 npm run build
 cd ..
-$env:CGO_ENABLED = "1"
+$env:CGO_ENABLED = "0"
 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
 ```
 

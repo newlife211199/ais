@@ -33,6 +33,10 @@ $TargetAis = Join-Path $BinDir "ais.exe"
 if (Test-IsReparsePoint $TargetAis) {
     throw "Foreign symlink found; nothing removed."
 }
+$TargetDesktop = Join-Path $BinDir "ais-desktop.exe"
+if (Test-IsReparsePoint $TargetDesktop) {
+    throw "Foreign symlink found; nothing removed."
+}
 
 $ExistingAisHash = $null
 if (Test-Path -LiteralPath $TargetAis -PathType Leaf) {
@@ -73,6 +77,20 @@ foreach ($shim in $Shims) {
 }
 if (Test-Path -LiteralPath $TargetAis) {
     Remove-Item -LiteralPath $TargetAis -Force
+}
+if (Test-Path -LiteralPath $TargetDesktop) {
+    Remove-Item -LiteralPath $TargetDesktop -Force
+}
+$TargetIcon = Join-Path $Prefix "icon.ico"
+if ((Test-Path -LiteralPath $TargetIcon) -and -not (Test-IsReparsePoint $TargetIcon)) {
+    Remove-Item -LiteralPath $TargetIcon -Force
+}
+$ProgramsDir = [Environment]::GetFolderPath("Programs")
+if ($ProgramsDir) {
+    $ShortcutPath = Join-Path $ProgramsDir "AIS.lnk"
+    if ((Test-Path -LiteralPath $ShortcutPath) -and -not (Test-IsReparsePoint $ShortcutPath)) {
+        Remove-Item -LiteralPath $ShortcutPath -Force
+    }
 }
 if (Test-Path -LiteralPath $Marker) {
     Remove-Item -LiteralPath $Marker -Force

@@ -65,6 +65,7 @@ jobs:
             dist/ais-macos-universal-${{ steps.version.outputs.value }}.tar.gz
             dist/ais-windows-${{ steps.version.outputs.value }}.zip
             dist/ais-desktop-macos-*-${{ steps.version.outputs.value }}.tar.gz
+            dist/ais-desktop-windows-*-${{ steps.version.outputs.value }}.zip
             dist/ais-darwin-amd64
             dist/ais-darwin-arm64
             dist/ais-linux-amd64

@@ -87,6 +87,62 @@ try {
     $LocalAppData = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE "AppData\Local" }
     $Prefix = if ($env:AIS_INSTALL_DIR) { $env:AIS_INSTALL_DIR } else { Join-Path $LocalAppData "ais" }
     $BinDir = Join-Path $Prefix "bin"
+
+    if ($env:AIS_NO_DESKTOP -ne "1") {
+        $DesktopZipName = "ais-desktop-windows-$Arch-$Version.zip"
+        $DesktopSums = Join-Path $TempDir "DESKTOP_SHA256SUMS"
+        $DesktopZipPath = Join-Path $TempDir $DesktopZipName
+        $DesktopInstalled = $false
+
+        try {
+            Invoke-WebRequest -Uri "$BaseUrl/DESKTOP_SHA256SUMS" -OutFile $DesktopSums -UseBasicParsing
+            $hasDesktopEntry = (Get-Content -LiteralPath $DesktopSums) | Where-Object { $_ -match [regex]::Escape($DesktopZipName) }
+            if ($hasDesktopEntry) {
+                Invoke-WebRequest -Uri "$BaseUrl/$DesktopZipName" -OutFile $DesktopZipPath -UseBasicParsing
+                Assert-Checksum $DesktopZipPath $DesktopZipName $DesktopSums
+                Expand-Archive -LiteralPath $DesktopZipPath -DestinationPath $TempDir -Force
+
+                $DesktopExtractDir = Join-Path $TempDir "ais-desktop-windows-$Arch-$Version"
+                $DesktopSrcExe = Join-Path $DesktopExtractDir "ais-desktop.exe"
+                if (Test-Path -LiteralPath $DesktopSrcExe -PathType Leaf) {
+                    $TargetDesktop = Join-Path $BinDir "ais-desktop.exe"
+                    $TempDesktop = Join-Path $BinDir (".ais-desktop-install." + [System.Guid]::NewGuid().ToString("N") + ".exe")
+                    Copy-Item -LiteralPath $DesktopSrcExe -Destination $TempDesktop -Force
+                    Move-Item -LiteralPath $TempDesktop -Destination $TargetDesktop -Force
+
+                    $IconSrc = Join-Path $DesktopExtractDir "icon.ico"
+                    $TargetIcon = Join-Path $Prefix "icon.ico"
+                    if (Test-Path -LiteralPath $IconSrc -PathType Leaf) {
+                        Copy-Item -LiteralPath $IconSrc -Destination $TargetIcon -Force
+                    }
+
+                    try {
+                        $ProgramsDir = [Environment]::GetFolderPath("Programs")
+                        if ($ProgramsDir) {
+                            $ShortcutPath = Join-Path $ProgramsDir "AIS.lnk"
+                            $WshShell = New-Object -ComObject WScript.Shell
+                            $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
+                            $Shortcut.TargetPath = $TargetDesktop
+                            $Shortcut.WorkingDirectory = $BinDir
+                            $Shortcut.Description = "AIS Desktop"
+                            if (Test-Path -LiteralPath $TargetIcon -PathType Leaf) {
+                                $Shortcut.IconLocation = "$TargetIcon,0"
+                            }
+                            $Shortcut.Save()
+                        }
+                    } catch {}
+
+                    Write-Output "Installed AIS Desktop in $TargetDesktop (and Start Menu shortcut 'AIS')."
+                    $DesktopInstalled = $true
+                }
+            }
+        } catch {}
+
+        if (-not $DesktopInstalled) {
+            Write-Output "No prebuilt AIS Desktop archive for windows/$Arch in v$Version; CLI installed."
+        }
+    }
+
     if (($env:Path -split ";") -notcontains $BinDir) {
         $env:Path = "$BinDir;$env:Path"
     }
