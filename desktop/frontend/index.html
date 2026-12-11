@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AIS</title>
+</head>
+<body data-mode="compact" data-theme="dark">
+  <header class="titlebar" id="titlebar">
+    <div class="titlebar-left" id="titlebar-left"></div>
+    <div class="titlebar-title">AIS</div>
+    <div class="titlebar-actions" id="titlebar-actions"></div>
+  </header>
+
+  <main class="app-body">
+    <!-- COMPACT MODE -->
+    <section class="compact-view" id="compact-view" aria-label="Accounts">
+      <div class="compact-header">
+        <div class="header-titles">
+          <h1 class="header-title">Accounts</h1>
+          <span class="header-subtitle" id="header-subtitle">Local profiles</span>
+        </div>
+        <div class="header-controls">
+          <button type="button" class="icon-btn" id="btn-search-toggle" title="Search profiles (/)" aria-label="Search profiles"></button>
+          <button type="button" class="icon-btn" id="btn-refresh-all" title="Refresh all quotas (⌘R)" aria-label="Refresh all quotas"></button>
+          <button type="button" class="btn-add" id="btn-open-add" title="Add account">+ Add</button>
+        </div>
+      </div>
+
+      <div class="search-bar hidden" id="search-bar">
+        <input type="search" id="search-input" class="search-input" placeholder="Filter profiles…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Filter profiles"/>
+        <select id="sort-select" class="sort-select" aria-label="Sort profiles">
+          <option value="name">Sort: Name</option>
+          <option value="quota_5h">Sort: 5h left</option>
+          <option value="quota_week">Sort: Week left</option>
+        </select>
+      </div>
+
+      <nav class="provider-tabs" id="provider-tabs" role="tablist" aria-label="AI Providers"></nav>
+
+      <div class="model-bar hidden" id="model-bar">
+        <div class="model-select-wrap">
+          <select id="model-select" class="model-select" aria-label="Model group"></select>
+          <span class="model-select-caret" id="model-select-caret"></span>
+        </div>
+        <button type="button" class="btn-secondary btn-best-switch hidden" id="btn-switch-best" title="Switch to highest remaining quota account">Switch Best</button>
+      </div>
+
+      <div class="table-head" id="table-head">
+        <span class="col-profile">PROFILE</span>
+        <span class="col-quota">5H LEFT</span>
+        <span class="col-quota">WEEK LEFT</span>
+        <span class="col-action"></span>
+      </div>
+
+      <div class="account-list" id="account-list" role="list"></div>
+
+      <footer class="compact-footer">
+        <div class="footer-status" id="footer-status">
+          <span class="status-dot" id="footer-dot"></span>
+          <span id="footer-updated">Ready</span>
+        </div>
+        <div class="footer-actions">
+          <button type="button" class="text-btn" id="btn-manage" title="Diagnostics & management">Manage</button>
+          <button type="button" class="icon-btn icon-btn-sm" id="btn-settings" title="Settings & diagnostics" aria-label="Settings"></button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- MINI MODE -->
+    <section class="mini-view hidden" id="mini-view" aria-label="Mini monitor">
+      <div class="mini-list" id="mini-list"></div>
+    </section>
+  </main>
+
+  <!-- IN-WINDOW MODAL -->
+  <div class="modal-overlay hidden" id="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title"></h2>
+        <button type="button" class="icon-btn icon-btn-sm" id="modal-close" aria-label="Close dialog"></button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

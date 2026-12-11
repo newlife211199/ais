@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=AIS Desktop
+Comment=Ultra lightweight AI account manager
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/ais-desktop %u
+Terminal=false
+Type=Application
+Icon=ais-desktop
+Categories=Utility;
+StartupWMClass=ais-desktop
+
+ 

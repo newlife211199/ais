@@ -1,6 +1,7 @@
 package ais
 
 import (
+	"ais/core"
 	"fmt"
 	"os"
 	"runtime"
@@ -9,7 +10,7 @@ import (
 )
 
 func (a *app) usageColorEnabled() bool {
-	if runtime.GOOS == "windows" || menuEnvHas(a.env, "NO_COLOR") || envValue(a.env, "TERM") == "" || envValue(a.env, "TERM") == "dumb" {
+	if runtime.GOOS == "windows" || menuEnvHas(a.env, "NO_COLOR") || core.EnvValue(a.env, "TERM") == "" || core.EnvValue(a.env, "TERM") == "dumb" {
 		return false
 	}
 	out, ok := a.out.(*os.File)
@@ -33,7 +34,7 @@ func usageGroupLabel(name string) string {
 	return name
 }
 
-func usageBucketFor(group quotaGroup, window string) *quotaBucket {
+func usageBucketFor(group core.QuotaGroup, window string) *core.QuotaBucket {
 	for i := range group.Buckets {
 		if group.Buckets[i].Window == window {
 			return &group.Buckets[i]
@@ -78,7 +79,7 @@ func usageSeparator(colored bool) string {
 	return "  " + menuPaint(colored, "2", strings.Repeat("─", 74)) + "\n"
 }
 
-func usageResetLabel(bucket *quotaBucket, now time.Time) string {
+func usageResetLabel(bucket *core.QuotaBucket, now time.Time) string {
 	if bucket == nil || bucket.ResetTime.IsZero() {
 		return "—"
 	}
@@ -103,7 +104,7 @@ func usageQuotaColorCode(fraction float64) string {
 	return "32"
 }
 
-func usageCell(bucket *quotaBucket, colored bool, now time.Time, padded bool) string {
+func usageCell(bucket *core.QuotaBucket, colored bool, now time.Time, padded bool) string {
 	if bucket == nil {
 		cell := menuPaint(colored, "2", "—")
 		if padded {
@@ -122,19 +123,7 @@ func usageCell(bucket *quotaBucket, colored bool, now time.Time, padded bool) st
 	return cell
 }
 
-type usageTarget struct {
-	name   string
-	active bool
-	probe  func() ([]quotaGroup, error)
-}
-
-type usageResult struct {
-	done   bool
-	groups []quotaGroup
-	err    error
-}
-
-func usageAccountHeader(name string, active, colored bool) string {
+func usageAccountHeader(name, identity string, active, colored bool) string {
 	account := name
 	if active {
 		account += " *"
@@ -143,16 +132,36 @@ func usageAccountHeader(name string, active, colored bool) string {
 	if active {
 		accountCode = "1;32"
 	}
-	return "  " + menuPaint(colored, accountCode, account) + "\n"
+	line := "  " + menuPaint(colored, accountCode, account)
+	if identity != "" {
+		maxID := 74 - len([]rune(account))
+		if maxID < 12 {
+			maxID = 12
+		}
+		shown := identity
+		if runes := []rune(shown); len(runes) > maxID {
+			shown = string(runes[:maxID-1]) + "…"
+		}
+		line += "  " + menuPaint(colored, "2", "·  "+shown)
+	}
+	return line + "\n"
 }
 
 func usageProfilePendingRows(name string, active, colored bool) string {
-	return usageAccountHeader(name, active, colored) + "    " + menuPaint(colored, "2", "checking...") + "\n"
+	return usageProfilePendingRowsWithIdentity(name, "", active, colored)
 }
 
-func usageProfileRows(name string, active bool, groups []quotaGroup, colored bool, now time.Time) string {
+func usageProfilePendingRowsWithIdentity(name, identity string, active, colored bool) string {
+	return usageAccountHeader(name, identity, active, colored) + "    " + menuPaint(colored, "2", "checking...") + "\n"
+}
+
+func usageProfileRows(name string, active bool, groups []core.QuotaGroup, colored bool, now time.Time) string {
+	return usageProfileRowsWithIdentity(name, "", active, groups, colored, now)
+}
+
+func usageProfileRowsWithIdentity(name, identity string, active bool, groups []core.QuotaGroup, colored bool, now time.Time) string {
 	var b strings.Builder
-	b.WriteString(usageAccountHeader(name, active, colored))
+	b.WriteString(usageAccountHeader(name, identity, active, colored))
 	if len(groups) == 0 {
 		fmt.Fprintf(&b, "    %s\n", menuPaint(colored, "31", "unavailable  ·  run ais doctor"))
 		return b.String()
@@ -166,7 +175,7 @@ func usageProfileRows(name string, active bool, groups []quotaGroup, colored boo
 	return b.String()
 }
 
-func writeUsageSection(b *strings.Builder, title, colorCode string, targets []usageTarget, results []usageResult, colored bool, now time.Time) {
+func writeUsageSection(b *strings.Builder, title, colorCode string, targets []core.UsageTarget, results []core.UsageResult, colored bool, now time.Time) {
 	fmt.Fprintf(b, "\n%s  %d accounts  %s\n", menuPaint(colored, colorCode, title), len(targets), menuPaint(colored, "2", "* active"))
 	b.WriteString(menuPaint(colored, "1", "  ACCOUNT / MODEL   5H LEFT / RESET            WEEK LEFT / RESET") + "\n")
 	if len(targets) == 0 {
@@ -177,38 +186,44 @@ func writeUsageSection(b *strings.Builder, title, colorCode string, targets []us
 		if i > 0 {
 			b.WriteString(usageSeparator(colored))
 		}
-		var res usageResult
+		var res core.UsageResult
 		if i < len(results) {
 			res = results[i]
 		}
 		switch {
-		case !res.done:
-			b.WriteString(usageProfilePendingRows(target.name, target.active, colored))
-		case res.err != nil:
-			b.WriteString(usageProfileRows(target.name, target.active, nil, colored, now))
+		case !res.Done:
+			b.WriteString(usageProfilePendingRowsWithIdentity(target.Name, target.Identity, target.Active, colored))
+		case res.Err != nil:
+			b.WriteString(usageProfileRowsWithIdentity(target.Name, target.Identity, target.Active, nil, colored, now))
 		default:
-			b.WriteString(usageProfileRows(target.name, target.active, res.groups, colored, now))
+			b.WriteString(usageProfileRowsWithIdentity(target.Name, target.Identity, target.Active, res.Groups, colored, now))
 		}
 	}
 }
 
-func renderUsageDocument(started time.Time, colored bool, agyTargets []usageTarget, agyResults []usageResult, codexTargets []usageTarget, codexResults []usageResult) string {
+func renderUsageDocument(started time.Time, colored bool, agyTargets []core.UsageTarget, agyResults []core.UsageResult, codexTargets []core.UsageTarget, codexResults []core.UsageResult, claudeTargets []core.UsageTarget, claudeResults []core.UsageResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST")))
 	writeUsageSection(&b, "ANTIGRAVITY", "1;35", agyTargets, agyResults, colored, started)
 	if len(codexTargets) > 0 {
 		writeUsageSection(&b, "CODEX", "1;36", codexTargets, codexResults, colored, started)
 	}
+	if len(claudeTargets) > 0 {
+		writeUsageSection(&b, "CLAUDE CODE", "1;33", claudeTargets, claudeResults, colored, started)
+	}
 	b.WriteString("\n" + menuPaint(colored, "1;34", "OTHER PROVIDERS"))
 	if len(codexTargets) == 0 {
 		b.WriteString("\n  CODEX        unavailable  ·  check /status or Settings > Usage")
 	}
-	b.WriteString("\n  CLAUDE CODE  unavailable  ·  sign in, then /usage\n  OTHER AI     unavailable  ·  no usage adapter\n")
+	if len(claudeTargets) == 0 {
+		b.WriteString("\n  CLAUDE CODE  unavailable  ·  sign in, then /usage")
+	}
+	b.WriteString("\n  OTHER AI     unavailable  ·  no usage adapter\n")
 	b.WriteString(menuPaint(colored, "2", "  — = reset time not reported · quotas are provider-specific") + "\n")
 	return b.String()
 }
 
-func usageCompactBucketValue(bucket *quotaBucket, colored bool, now time.Time, includeReset bool) string {
+func usageCompactBucketValue(bucket *core.QuotaBucket, colored bool, now time.Time, includeReset bool) string {
 	if bucket == nil {
 		return menuPaint(colored, "2", "—")
 	}
@@ -220,7 +235,7 @@ func usageCompactBucketValue(bucket *quotaBucket, colored bool, now time.Time, i
 	return out
 }
 
-func usageCompactQuotaSummary(groups []quotaGroup, colored bool, now time.Time) string {
+func usageCompactQuotaSummary(groups []core.QuotaGroup, colored bool, now time.Time) string {
 	if len(groups) == 0 {
 		return menuPaint(colored, "31", "unavailable")
 	}
@@ -238,42 +253,43 @@ func usageCompactQuotaSummary(groups []quotaGroup, colored bool, now time.Time) 
 	return strings.Join(parts, menuPaint(colored, "2", " · "))
 }
 
-func writeUsageProgressSection(b *strings.Builder, title, colorCode string, targets []usageTarget, results []usageResult, colored bool, now time.Time) {
+func writeUsageProgressSection(b *strings.Builder, title, colorCode string, targets []core.UsageTarget, results []core.UsageResult, colored bool, now time.Time) {
 	if len(targets) == 0 {
 		return
 	}
 	doneCount := 0
 	for i := range targets {
-		if i < len(results) && results[i].done {
+		if i < len(results) && results[i].Done {
 			doneCount++
 		}
 	}
 	fmt.Fprintf(b, "\n%s  %d/%d\n", menuPaint(colored, colorCode, title), doneCount, len(targets))
 	for i, target := range targets {
-		name := target.name
-		if target.active {
+		name := target.Name
+		if target.Active {
 			name += " *"
 		}
 		status := menuPaint(colored, "2", "checking...")
-		if i < len(results) && results[i].done {
-			if results[i].err != nil {
+		if i < len(results) && results[i].Done {
+			if results[i].Err != nil {
 				status = menuPaint(colored, "31", "unavailable")
 			} else {
-				status = usageCompactQuotaSummary(results[i].groups, colored, now)
+				status = usageCompactQuotaSummary(results[i].Groups, colored, now)
 			}
 		}
 		nameStyled := fmt.Sprintf("%-23s", name)
-		if target.active {
+		if target.Active {
 			nameStyled = menuPaint(colored, "1;32", nameStyled)
 		}
 		fmt.Fprintf(b, "  %s  %s\n", nameStyled, status)
 	}
 }
 
-func renderUsageProgress(started time.Time, colored bool, agyTargets []usageTarget, agyResults []usageResult, codexTargets []usageTarget, codexResults []usageResult) string {
+func renderUsageProgress(started time.Time, colored bool, agyTargets []core.UsageTarget, agyResults []core.UsageResult, codexTargets []core.UsageTarget, codexResults []core.UsageResult, claudeTargets []core.UsageTarget, claudeResults []core.UsageResult) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", menuPaint(colored, "1;34", "AIS  USAGE"), menuPaint(colored, "2", started.Format("02 Jan 15:04 MST")))
 	writeUsageProgressSection(&b, "ANTIGRAVITY", "1;35", agyTargets, agyResults, colored, started)
 	writeUsageProgressSection(&b, "CODEX", "1;36", codexTargets, codexResults, colored, started)
+	writeUsageProgressSection(&b, "CLAUDE CODE", "1;33", claudeTargets, claudeResults, colored, started)
 	return b.String()
 }

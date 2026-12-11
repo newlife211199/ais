@@ -1,0 +1,48 @@
+{
+  "fill" : {
+    "automatic-gradient" : "srgb:0.11500,0.12900,0.16500,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "ais_chevron.svg",
+          "name" : "ais_chevron",
+          "position" : {
+            "scale" : 0.82,
+            "translation-in-points" : [
+              0.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "image-name" : "ais_node.svg",
+          "name" : "ais_node",
+          "position" : {
+            "scale" : 0.82,
+            "translation-in-points" : [
+              0.0,
+              0.0
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.45
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.4
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

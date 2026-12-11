@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a bug in AIS CLI or AIS Desktop
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug!
+        **Security Reminder:** Never attach `~/.ais` state roots, `auth.json`, `.credentials.json`, `.claude.json`, API keys, or OAuth callback URLs/codes.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - AIS CLI
+        - AIS Desktop
+        - Installer / Packaging
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `ais ...`
+        2. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment & Redacted Diagnostics
+      description: Include OS/arch, `ais --version`, native CLI versions (`codex`, `claude`, `agy`), and redacted `ais doctor` output.
+    validations:
+      required: true

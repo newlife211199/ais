@@ -34,19 +34,19 @@ func TestNativeAuthenticationAndVersion(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			p, _ := adapterFor(id)
 			path := fixtureCLI(t, id)
-			if err := p.authenticate(context.Background(), path, os.Environ(), strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+			if err := p.Authenticate(context.Background(), path, os.Environ(), strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 				t.Fatal(err)
 			}
 			put(t, path, "#!/bin/sh\necho '0.1.0'\n")
-			if err := p.checkVersion(context.Background(), path); err == nil {
+			if err := p.CheckVersion(context.Background(), path); err == nil {
 				t.Fatal("old version accepted")
 			}
 			put(t, path, "#!/bin/sh\nexit 12\n")
-			if err := p.checkVersion(context.Background(), path); err == nil {
+			if err := p.CheckVersion(context.Background(), path); err == nil {
 				t.Fatal("failed version accepted")
 			}
 			put(t, path, "#!/bin/sh\necho nope\n")
-			if err := p.checkVersion(context.Background(), path); err == nil {
+			if err := p.CheckVersion(context.Background(), path); err == nil {
 				t.Fatal("unrecognized version accepted")
 			}
 		})
@@ -72,7 +72,7 @@ func TestDoctorAndListsAndInteractiveAccountCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.reader = nil
-	a.in = strings.NewReader("1\n")
+	a.in = strings.NewReader("2\n")
 	if err := a.run(ctx, []string{"rm"}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +81,9 @@ func TestDoctorAndListsAndInteractiveAccountCommands(t *testing.T) {
 	if err := a.run(ctx, []string{"add"}); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := a.s.read()
-	p, _ := st.find("codex", "work")
-	root, err := a.s.profileRoot(p)
+	st, _ := a.s.Read()
+	p, _ := st.Find("codex", "work")
+	root, err := a.s.ProfileRoot(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestSettingsRejectMalformedAndProjectOverride(t *testing.T) {
 	dir := t.TempDir()
 	for _, body := range []string{`{`, `{"env":3}`} {
 		put(t, filepath.Join(dir, "settings.json"), body)
-		if err := p.checkSettings(dir); err == nil {
+		if err := p.CheckSettings(dir); err == nil {
 			t.Fatal("malformed settings accepted")
 		}
 	}
@@ -110,7 +110,7 @@ func TestSettingsRejectMalformedAndProjectOverride(t *testing.T) {
 	project := t.TempDir()
 	put(t, filepath.Join(project, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_AUTH_TOKEN":"SECRET"}}`)
 	t.Chdir(project)
-	if err := p.checkSettings(dir); err == nil || strings.Contains(err.Error(), "SECRET") {
+	if err := p.CheckSettings(dir); err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Fatal("project override was not safely refused")
 	}
 }
@@ -189,17 +189,17 @@ case "$1" in --app_data_dir=../.ais/profiles/*) : ;; *) exit 92;; esac
 	if err := os.Chmod(native, 0700); err != nil {
 		t.Fatal(err)
 	}
-	env, err := p.environment([]string{"HOME=" + home, "PATH=/bin"}, root)
+	env, err := p.Environment([]string{"HOME=" + home, "PATH=/bin"}, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.loggedIn(context.Background(), native, env) {
+	if p.LoggedIn(context.Background(), native, env) {
 		t.Fatal("empty root authenticated")
 	}
-	if err := p.authenticate(context.Background(), native, env, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+	if err := p.Authenticate(context.Background(), native, env, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if !p.loggedIn(context.Background(), native, env) {
+	if !p.LoggedIn(context.Background(), native, env) {
 		t.Fatal("native private credential not recognized")
 	}
 }
@@ -209,7 +209,7 @@ func TestDoctorFailsForUnsupportedRegisteredProvider(t *testing.T) {
 	ctx := context.Background()
 	native := fixtureCLI(t, "agy")
 	a.env = []string{"PATH=" + filepath.Dir(native) + ":/bin:/usr/bin"}
-	if err := a.s.update(ctx, func(st *state) error {
+	if err := a.s.Update(ctx, func(st *state) error {
 		st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: "google01", ID: strings.Repeat("a", 32)})
 		st.Active["agy"] = "google01"
 		return nil
@@ -230,9 +230,9 @@ func TestRemoveUnsupportedProfileRetainsCredentialsAndRepairsDoctor(t *testing.T
 	native := fixtureCLI(t, "agy")
 	a.env = []string{"PATH=" + filepath.Dir(native) + ":/bin:/usr/bin"}
 	p := profile{Provider: "agy", Name: "google01", ID: strings.Repeat("b", 32)}
-	retained := filepath.Join(a.s.root, "profiles", p.ID, "antigravity-oauth-token")
+	retained := filepath.Join(a.s.Root, "profiles", p.ID, "antigravity-oauth-token")
 	put(t, retained, "FIXTURE-CREDENTIAL")
-	if err := a.s.update(ctx, func(st *state) error {
+	if err := a.s.Update(ctx, func(st *state) error {
 		st.Profiles = append(st.Profiles, p)
 		st.Active[p.Provider] = p.Name
 		return nil
@@ -246,7 +246,7 @@ func TestRemoveUnsupportedProfileRetainsCredentialsAndRepairsDoctor(t *testing.T
 	if data, err := os.ReadFile(retained); err != nil || string(data) != "FIXTURE-CREDENTIAL" {
 		t.Fatal("cleanup changed retained credentials")
 	}
-	st, err := a.s.read()
+	st, err := a.s.Read()
 	if err != nil || len(st.Profiles) != 0 || st.Active["agy"] != "" {
 		t.Fatal("cleanup left unsupported selection")
 	}

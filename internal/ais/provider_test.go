@@ -21,22 +21,22 @@ func TestProviderEnvironment(t *testing.T) {
 	for _, id := range []string{"codex", "claude"} {
 		t.Run(id, func(t *testing.T) {
 			p, _ := adapterFor(id)
-			env, err := p.environment([]string{"HOME=/original", "PATH=/bin", p.envKey + "=/old"}, "/new")
+			env, err := p.Environment([]string{"HOME=/original", "PATH=/bin", p.EnvKey + "=/old"}, "/new")
 			if err != nil {
 				t.Fatal(err)
 			}
 			joined := strings.Join(env, "\n")
-			if !strings.Contains(joined, "HOME=/original") || !strings.Contains(joined, p.envKey+"=/new") || strings.Contains(joined, "=/old") {
+			if !strings.Contains(joined, "HOME=/original") || !strings.Contains(joined, p.EnvKey+"=/new") || strings.Contains(joined, "=/old") {
 				t.Fatal(joined)
 			}
 		})
 	}
 	p, _ := adapterFor("claude")
-	if _, err := p.environment([]string{"ANTHROPIC_API_KEY=super-secret"}, "/new"); err == nil || strings.Contains(err.Error(), "super-secret") {
+	if _, err := p.Environment([]string{"ANTHROPIC_API_KEY=super-secret"}, "/new"); err == nil || strings.Contains(err.Error(), "super-secret") {
 		t.Fatal("unsafe credential precedence")
 	}
 	p, _ = adapterFor("agy")
-	if p.supported() != nil {
+	if p.Supported() != nil {
 		t.Fatal("verified agy directory mode disabled")
 	}
 }
@@ -52,7 +52,7 @@ func TestSeedPreservesConfigWithoutCredentials(t *testing.T) {
 			put(t, filepath.Join(src, "settings.json"), `{"hooks":{"test":"run"}}`)
 			put(t, filepath.Join(src, "config.toml"), "[mcp_servers.test]\ncommand = 'tool'\n")
 			put(t, filepath.Join(src, ".claude.json"), `{"oauthAccount":{"emailAddress":"private"},"primaryApiKey":"SECRET","mcpServers":{"tool":{"command":"test"}},"theme":"dark"}`)
-			if err := p.seed(src, dst); err != nil {
+			if err := p.Seed(src, dst); err != nil {
 				t.Fatal(err)
 			}
 			for _, f := range []string{"skills/example/SKILL.md", "hooks/hook.sh"} {
@@ -88,7 +88,7 @@ func TestSnapshotSymlinksAndCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := adapterFor("codex")
-	if err := p.seed(src, dst); err != nil {
+	if err := p.Seed(src, dst); err != nil {
 		t.Fatal(err)
 	}
 	if b, e := os.ReadFile(filepath.Join(dst, "skills", "linked", "SKILL.md")); e != nil || string(b) != "linked skill" {
@@ -97,7 +97,7 @@ func TestSnapshotSymlinksAndCycle(t *testing.T) {
 	if err := os.Symlink(src, filepath.Join(src, "skills", "cycle")); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.seed(src, t.TempDir()); err == nil {
+	if err := p.Seed(src, t.TempDir()); err == nil {
 		t.Fatal("cycle accepted")
 	}
 }
@@ -129,7 +129,7 @@ func TestClaudeStatusAcceptsNativeSubscriptionMethod(t *testing.T) {
 		if err := os.Chmod(executable, 0700); err != nil {
 			t.Fatal(err)
 		}
-		got := p.loggedIn(context.Background(), executable, os.Environ())
+		got := p.LoggedIn(context.Background(), executable, os.Environ())
 		want := method == "claude.ai" || method == "oauth_token"
 		if got != want {
 			t.Errorf("method %s got %t want %t", method, got, want)
@@ -175,7 +175,7 @@ func TestCodexStatusRejectsAPIKey(t *testing.T) {
 		if err := os.Chmod(executable, 0700); err != nil {
 			t.Fatal(err)
 		}
-		if got := p.loggedIn(context.Background(), executable, os.Environ()); got != tt.want {
+		if got := p.LoggedIn(context.Background(), executable, os.Environ()); got != tt.want {
 			t.Errorf("status %q got %t", tt.message, got)
 		}
 	}
@@ -186,7 +186,7 @@ func TestClaudeConfigCredentialOverrideRejected(t *testing.T) {
 	for _, body := range []string{`{"env":{"ANTHROPIC_API_KEY":"DO-NOT-LOG"}}`, `{"apiKeyHelper":"get-key"}`, `{"env":{"CLAUDE_SECURESTORAGE_CONFIG_DIR":"/shared"}}`} {
 		src, dst := t.TempDir(), t.TempDir()
 		put(t, filepath.Join(src, "settings.json"), body)
-		err := p.seed(src, dst)
+		err := p.Seed(src, dst)
 		if err == nil {
 			t.Error("accepted config auth override")
 		} else if strings.Contains(err.Error(), "DO-NOT-LOG") {
@@ -197,21 +197,21 @@ func TestClaudeConfigCredentialOverrideRejected(t *testing.T) {
 
 func TestAgyNativeAccountDirectory(t *testing.T) {
 	p, _ := adapterFor("agy")
-	if err := p.supported(); err != nil {
+	if err := p.Supported(); err != nil {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
 	root := filepath.Join(home, ".ais", "profiles", strings.Repeat("a", 32))
 	put(t, filepath.Join(root, ".ais-profile.json"), "{}")
 	base := []string{"HOME=" + home, "PATH=/bin", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=0"}
-	env, err := p.environment(base, root)
+	env, err := p.Environment(base, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if envValue(env, "HOME") != home || envValue(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") != "1" || envValue(env, p.envKey) != root {
+	if envValue(env, "HOME") != home || envValue(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") != "1" || envValue(env, p.EnvKey) != root {
 		t.Fatal("unsafe native environment")
 	}
-	args, err := p.nativeArgs(root, env, []string{"--model", "test", "with space"})
+	args, err := p.NativeArgs(root, env, []string{"--model", "test", "with space"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +219,11 @@ func TestAgyNativeAccountDirectory(t *testing.T) {
 		t.Fatal(args)
 	}
 	for _, override := range []string{"GEMINI_API_KEY=SECRET", "GOOGLE_APPLICATION_CREDENTIALS=/tmp/secret", "GEMINI_HOME=/other", "ANTIGRAVITY_GEMINI_DIR=/other", "ANTIGRAVITY_APP_DATA_DIR=shared"} {
-		if _, err := p.environment(append(base, override), root); err == nil || strings.Contains(err.Error(), "SECRET") {
+		if _, err := p.Environment(append(base, override), root); err == nil || strings.Contains(err.Error(), "SECRET") {
 			t.Fatalf("accepted override %s", strings.Split(override, "=")[0])
 		}
 	}
-	acp, err := p.nativeArgs(root, env, []string{"acp", "--stdio"})
+	acp, err := p.NativeArgs(root, env, []string{"acp", "--stdio"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,12 +231,12 @@ func TestAgyNativeAccountDirectory(t *testing.T) {
 		t.Fatal("ACP did not receive isolated root")
 	}
 	for _, literal := range [][]string{{"app_data_dir"}, {"--", "--app_data_dir=literal"}} {
-		if _, err := p.nativeArgs(root, env, literal); err != nil {
+		if _, err := p.NativeArgs(root, env, literal); err != nil {
 			t.Fatalf("rejected positional text %v: %v", literal, err)
 		}
 	}
 	for _, override := range []string{"--app_data_dir=shared", "-app_data_dir=shared", "--app-data-dir=shared", "-app-data-dir=shared", "-gemini-dir=shared"} {
-		if _, err := p.nativeArgs(root, env, []string{override}); err == nil {
+		if _, err := p.NativeArgs(root, env, []string{override}); err == nil {
 			t.Fatalf("accepted app data override: %s", override)
 		}
 	}
@@ -248,7 +248,7 @@ func TestAgySettingsSnapshotRejectsCredentialFields(t *testing.T) {
 	put(t, filepath.Join(src, "settings.json"), `{"model":"native","permissions":{"mode":"ask"},"trustedWorkspaces":["/work"]}`)
 	put(t, filepath.Join(src, "keybindings.json"), `{"submit":"ctrl-enter"}`)
 	put(t, filepath.Join(src, "antigravity-oauth-token"), "SECRET")
-	if err := p.seed(src, dst); err != nil {
+	if err := p.Seed(src, dst); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dst, "settings.json"))
@@ -262,7 +262,7 @@ func TestAgySettingsSnapshotRejectsCredentialFields(t *testing.T) {
 		t.Fatal("credential copied")
 	}
 	put(t, filepath.Join(src, "settings.json"), `{"auth":{"token":"DO-NOT-LOG"}}`)
-	if err := p.seed(src, t.TempDir()); err == nil || strings.Contains(err.Error(), "DO-NOT-LOG") {
+	if err := p.Seed(src, t.TempDir()); err == nil || strings.Contains(err.Error(), "DO-NOT-LOG") {
 		t.Fatal("credential settings accepted or leaked")
 	}
 }
@@ -275,7 +275,7 @@ func TestAgyRejectsSymlinkedGeminiBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := []string{"HOME=" + home}
-	if _, err := p.nativeArgs(root, env, []string{"models"}); err == nil {
+	if _, err := p.NativeArgs(root, env, []string{"models"}); err == nil {
 		t.Fatal("symlinked native base accepted")
 	}
 }

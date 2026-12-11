@@ -1,4 +1,4 @@
-.PHONY: build test vet lint release package package-check clean coverage
+.PHONY: build test vet lint release package package-check clean coverage desktop-build desktop-test desktop-package
 VERSION ?= 0.1.0-rc9
 build:
 	go build -trimpath -ldflags='-s -w -X ais/internal/ais.Version=$(VERSION)' -o dist/ais ./cmd/ais
@@ -16,8 +16,14 @@ package: release
 	AIS_VERSION=$(VERSION) sh scripts/package.sh
 package-check: package
 	python3 tests/test_package.py
+desktop-build:
+	AIS_VERSION=$(VERSION) sh scripts/build-desktop.sh
+desktop-test:
+	cd desktop && go vet ./... && go test -race ./... && (cd frontend && npx tsc --noEmit)
+desktop-package:
+	AIS_VERSION=$(VERSION) sh scripts/package-desktop.sh
 clean:
-	rm -rf dist coverage.out test-results
+	rm -rf dist coverage.out test-results desktop/bin desktop/frontend/dist
 
 coverage:
 	sh scripts/coverage.sh

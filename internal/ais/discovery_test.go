@@ -82,24 +82,24 @@ exit 41
 	if err := a.run(context.Background(), []string{"add", "agy", "agy2"}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := a.s.read()
+	st, err := a.s.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, ok := st.find("agy", "agy2")
+	p, ok := st.Find("agy", "agy2")
 	if !ok {
 		t.Fatal("link not registered")
 	}
-	root, err := a.s.profileRoot(p)
+	root, err := a.s.ProfileRoot(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider, _ := adapterFor("agy")
-	env, err := provider.environment(a.env, root)
+	env, err := provider.Environment(a.env, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, err := provider.nativeArgs(root, env, []string{"models"})
+	args, err := provider.NativeArgs(root, env, []string{"models"})
 	if err != nil || len(args) != 2 || args[0] != "--app_data_dir=antigravity-cli-2" {
 		t.Fatal("wrong native root", args, err)
 	}
@@ -121,19 +121,30 @@ exit 41
 	if !strings.Contains(st.Active["agy"], "agy2") {
 		t.Fatal("link not selected")
 	}
-	put(t, native, strings.Replace(script, "1.5.27", "1.5.28", 1))
+	put(t, native, strings.Replace(script, "1.5.27", "1.5.26", 1))
 	wrapper3 := filepath.Join(bin, "agy3")
 	put(t, wrapper3, "#!/usr/bin/env zsh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-3 \"$@\"\n")
 	if err := os.Chmod(wrapper3, 0700); err != nil {
 		t.Fatal(err)
 	}
 	put(t, filepath.Join(home, ".gemini", "antigravity-cli-3", "antigravity-oauth-token"), "FIXTURE-OTHER")
-	if err := a.run(context.Background(), []string{"add", "agy", "agy3"}); err == nil || !strings.Contains(err.Error(), "version changed") {
-		t.Fatal("unsupported native version was not rejected", err)
+	if err := a.run(context.Background(), []string{"add", "agy", "agy3"}); err == nil || !strings.Contains(err.Error(), "older than the AIS verified baseline") {
+		t.Fatal("unsupported older native version was not rejected", err)
 	}
-	st, err = a.s.read()
+	st, err = a.s.Read()
 	if err != nil || len(st.Profiles) != 1 {
 		t.Fatal("failed link changed registry", err)
+	}
+	// Newer agy versions (>= 1.5.27) are accepted.
+	script3 := strings.Replace(script, "1.5.27", "1.5.28", 1)
+	script3 = strings.Replace(script3, "antigravity-cli-2", "antigravity-cli-3", 1)
+	put(t, native, script3)
+	if err := a.run(context.Background(), []string{"add", "agy", "agy3"}); err != nil {
+		t.Fatalf("newer agy 1.5.28 should be accepted: %v", err)
+	}
+	st, err = a.s.Read()
+	if err != nil || len(st.Profiles) != 2 {
+		t.Fatalf("expected 2 profiles after linking agy3 on 1.5.28, got %d (%v)", len(st.Profiles), err)
 	}
 }
 
@@ -168,15 +179,15 @@ exit 41
 	if err := a.run(context.Background(), []string{"rename", "agy", "agy2", "work"}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := a.s.read()
+	st, err := a.s.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, ok := st.find("agy", "work")
+	p, ok := st.Find("agy", "work")
 	if !ok {
 		t.Fatal("renamed agy profile missing")
 	}
-	root, err := a.s.profileRoot(p)
+	root, err := a.s.ProfileRoot(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,15 +297,15 @@ exit 41
 	if err := a.run(context.Background(), []string{"add", "agy", "custom_profile", "--from", agyCustom}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := a.s.read()
+	st, err := a.s.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, ok := st.find("agy", "custom_profile")
+	p, ok := st.Find("agy", "custom_profile")
 	if !ok {
 		t.Fatal("custom_profile not registered")
 	}
-	root, err := a.s.profileRoot(p)
+	root, err := a.s.ProfileRoot(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,5 +319,118 @@ exit 41
 	}
 	if !strings.Contains(out.String(), "AIS profile registered as custom_profile") {
 		t.Fatalf("doctor did not show registered discovered agy account: %s", out.String())
+	}
+}
+
+func TestAddUnlinkedAgySlotNameFallsBackToNewOAuthProfile(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("agy adapter requires macOS")
+	}
+	a, _ := testApp(t)
+	home := a.home
+	bin := t.TempDir()
+	native := filepath.Join(bin, "agy")
+	put(t, native, "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(native, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// An agy7 wrapper exists without a verified token file, so agy7 is not linkable.
+	wrapper := filepath.Join(bin, "agy7")
+	put(t, wrapper, "#!/bin/sh\nexport AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\nexec "+native+" --app_data_dir=antigravity-cli-7 \"$@\"\n")
+	if err := os.Chmod(wrapper, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a.env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+	loginCalled := false
+	a.login = func(_ context.Context, p adapter, root string, _ []string) error {
+		loginCalled = true
+		if p.ID != "agy" {
+			t.Fatalf("unexpected provider %q", p.ID)
+		}
+		put(t, filepath.Join(root, "antigravity-oauth-token"), "FIXTURE-NEW-AGY7")
+		return nil
+	}
+	if err := a.run(context.Background(), []string{"add", "agy", "agy7"}); err != nil {
+		t.Fatal(err)
+	}
+	if !loginCalled {
+		t.Fatal("expected OAuth login for non-linkable agy7 profile")
+	}
+	st, err := a.s.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := st.Find("agy", "agy7")
+	if !ok {
+		t.Fatal("agy7 profile not registered")
+	}
+	root, err := a.s.ProfileRoot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataRoot, linkedDir, err := agyDataRoot(root, home)
+	if err != nil || linkedDir != "" || dataRoot != root {
+		t.Fatalf("expected isolated OAuth root, got (%q, %q, %v)", dataRoot, linkedDir, err)
+	}
+}
+
+
+func TestDiscoverAndLinkExternalClaudeAccounts(t *testing.T) {
+	a, out := testApp(t)
+	home := a.home
+	bin := t.TempDir()
+	claudeWork := filepath.Join(home, ".claude-work")
+	if err := os.MkdirAll(claudeWork, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(claudeWork, ".claude.json"), `{"oauthAccount":{"emailAddress":"work@claude.ai"}}`)
+
+	claudeCustom := filepath.Join(home, "custom-claude-team")
+	if err := os.MkdirAll(claudeCustom, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(claudeCustom, ".credentials.json"), "FIXTURE-CLAUDE-CRED")
+	put(t, filepath.Join(home, ".zshrc"), "alias claude-team='CLAUDE_CONFIG_DIR=\"$HOME/custom-claude-team\" claude'\n")
+
+	nativeClaude := filepath.Join(bin, "claude")
+	put(t, nativeClaude, `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.334 (Claude Code)'; exit 0; fi
+if [ "$1" = auth ] && [ "$2" = status ]; then
+  if [ "$CLAUDE_CONFIG_DIR" = "`+canonicalDir(claudeWork)+`" ]; then
+    echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}'
+    exit 0
+  fi
+  exit 1
+fi
+exit 0
+`)
+	if err := os.Chmod(nativeClaude, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	found := discoverAccounts(home, bin, "")
+	var sawWork, sawTeam bool
+	for _, acc := range found {
+		if acc.Provider == "claude" && acc.DataDir == canonicalDir(claudeWork) {
+			sawWork = true
+		}
+		if acc.Provider == "claude" && acc.DataDir == canonicalDir(claudeCustom) && acc.SuggestedName == "claude-team" {
+			sawTeam = true
+		}
+	}
+	if !sawWork || !sawTeam {
+		t.Fatalf("expected both external claude accounts discovered, got %#v", found)
+	}
+
+	a.env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+	if err := a.run(context.Background(), []string{"add", "claude", "work_ext", "--from", claudeWork}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := a.run(context.Background(), []string{"doctor", "--auth"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "claude / work_ext: native OAuth status authenticated") {
+		t.Fatalf("unexpected doctor --auth output: %s", out.String())
 	}
 }

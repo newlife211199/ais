@@ -2,6 +2,7 @@ package ais
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,7 +53,7 @@ printf '%s\n' '`+sampleAgyUsage+`'
 	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
 	for i, name := range []string{"google01", "google02"} {
 		id := strings.Repeat(string(rune('a'+i)), 32)
-		if err := a.s.update(context.Background(), func(st *state) error {
+		if err := a.s.Update(context.Background(), func(st *state) error {
 			st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: name, ID: id})
 			if i == 0 {
 				st.Active["agy"] = name
@@ -61,13 +62,13 @@ printf '%s\n' '`+sampleAgyUsage+`'
 		}); err != nil {
 			t.Fatal(err)
 		}
-		root := filepath.Join(a.s.root, "profiles", id)
+		root := filepath.Join(a.s.Root, "profiles", id)
 		if err := privateDir(root); err != nil {
 			t.Fatal(err)
 		}
 		put(t, filepath.Join(root, "antigravity-oauth-token"), "fixture")
 	}
-	before, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	before, err := os.ReadFile(filepath.Join(a.s.Root, "state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ printf '%s\n' '`+sampleAgyUsage+`'
 			t.Fatalf("usage row wider than small terminal: %q", line)
 		}
 	}
-	after, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	after, err := os.ReadFile(filepath.Join(a.s.Root, "state.json"))
 	if err != nil || string(after) != string(before) {
 		t.Fatal("usage changed AIS selection")
 	}
@@ -143,13 +144,13 @@ func TestUsageFailureDoesNotExposeNativeOutput(t *testing.T) {
 	}
 	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
 	id := strings.Repeat("a", 32)
-	if err := a.s.update(context.Background(), func(st *state) error {
+	if err := a.s.Update(context.Background(), func(st *state) error {
 		st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: "google01", ID: id})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(a.s.root, "profiles", id)
+	root := filepath.Join(a.s.Root, "profiles", id)
 	if err := privateDir(root); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestUsageRunsNativeForEachCodexProfileWithoutChangingSelection(t *testing.T
 	roots := map[string]string{}
 	for i, name := range []string{"work", "personal"} {
 		id := strings.Repeat(string(rune('c'+i)), 32)
-		if err := a.s.update(context.Background(), func(st *state) error {
+		if err := a.s.Update(context.Background(), func(st *state) error {
 			st.Profiles = append(st.Profiles, profile{Provider: "codex", Name: name, ID: id})
 			if i == 0 {
 				st.Active["codex"] = name
@@ -249,7 +250,7 @@ func TestUsageRunsNativeForEachCodexProfileWithoutChangingSelection(t *testing.T
 		}); err != nil {
 			t.Fatal(err)
 		}
-		root := filepath.Join(a.s.root, "profiles", id)
+		root := filepath.Join(a.s.Root, "profiles", id)
 		if err := privateDir(root); err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +261,7 @@ func TestUsageRunsNativeForEachCodexProfileWithoutChangingSelection(t *testing.T
 		}
 	}
 	writeFakeCodexUsageScript(t, bin, roots, "")
-	before, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	before, err := os.ReadFile(filepath.Join(a.s.Root, "state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +277,7 @@ func TestUsageRunsNativeForEachCodexProfileWithoutChangingSelection(t *testing.T
 	if strings.Contains(got, "check /status or Settings > Usage") {
 		t.Fatalf("CODEX unavailable placeholder still shown when CODEX section rendered: %s", got)
 	}
-	after, err := os.ReadFile(filepath.Join(a.s.root, "state.json"))
+	after, err := os.ReadFile(filepath.Join(a.s.Root, "state.json"))
 	if err != nil || string(after) != string(before) {
 		t.Fatal("usage changed AIS selection")
 	}
@@ -310,13 +311,13 @@ func TestUsageCodexFailureDoesNotExposeNativeOutput(t *testing.T) {
 	writeFakeCodexUsageScript(t, bin, nil, "SECRET-CODEX-TOKEN")
 	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
 	id := strings.Repeat("e", 32)
-	if err := a.s.update(context.Background(), func(st *state) error {
+	if err := a.s.Update(context.Background(), func(st *state) error {
 		st.Profiles = append(st.Profiles, profile{Provider: "codex", Name: "work", ID: id})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := privateDir(filepath.Join(a.s.root, "profiles", id)); err != nil {
+	if err := privateDir(filepath.Join(a.s.Root, "profiles", id)); err != nil {
 		t.Fatal(err)
 	}
 	err := a.run(context.Background(), []string{"usage"})
@@ -391,16 +392,16 @@ func TestUsageSkeletonAndProgressRenderers(t *testing.T) {
 	if !strings.Contains(pending, "agy2 *") || !strings.Contains(pending, "checking...") {
 		t.Fatalf("unexpected pending rows: %q", pending)
 	}
-	agyTargets := []usageTarget{{name: "agy2", active: true}, {name: "agy3"}}
+	agyTargets := []usageTarget{{Name: "agy2", Active: true}, {Name: "agy3"}}
 	agyResults := []usageResult{
-		{done: true, groups: []quotaGroup{{Name: "Gemini Models", Buckets: []quotaBucket{{Window: "5h", RemainingFraction: 0.9}}}}},
-		{done: false},
+		{Done: true, Groups: []quotaGroup{{Name: "Gemini Models", Buckets: []quotaBucket{{Window: "5h", RemainingFraction: 0.9}}}}},
+		{Done: false},
 	}
-	doc := renderUsageDocument(now, false, agyTargets, agyResults, nil, nil)
+	doc := renderUsageDocument(now, false, agyTargets, agyResults, nil, nil, nil, nil)
 	if !strings.Contains(doc, "90.0%") || !strings.Contains(doc, "checking...") {
 		t.Fatalf("renderUsageDocument missing mixed done/pending states: %s", doc)
 	}
-	prog := renderUsageProgress(now, false, agyTargets, agyResults, nil, nil)
+	prog := renderUsageProgress(now, false, agyTargets, agyResults, nil, nil, nil, nil)
 	if !strings.Contains(prog, "ANTIGRAVITY  1/2") || !strings.Contains(prog, "90.0%") || !strings.Contains(prog, "checking...") {
 		t.Fatalf("renderUsageProgress unexpected: %s", prog)
 	}
@@ -423,13 +424,13 @@ printf '%s\n' '`+sampleAgyUsage+`'
 	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
 	for i, name := range []string{"acc1", "acc2", "acc3", "acc4"} {
 		id := strings.Repeat(string(rune('a'+i)), 32)
-		if err := a.s.update(context.Background(), func(st *state) error {
+		if err := a.s.Update(context.Background(), func(st *state) error {
 			st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: name, ID: id})
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
-		root := filepath.Join(a.s.root, "profiles", id)
+		root := filepath.Join(a.s.Root, "profiles", id)
 		if err := privateDir(root); err != nil {
 			t.Fatal(err)
 		}
@@ -448,4 +449,135 @@ printf '%s\n' '`+sampleAgyUsage+`'
 			t.Fatalf("missing %s in parallel output: %s", name, out.String())
 		}
 	}
+}
+
+func TestUsageJSONOutputsStructuredQuotasWithoutANSI(t *testing.T) {
+	a, out := testApp(t)
+	bin := t.TempDir()
+	put(t, filepath.Join(bin, "agy"), `#!/bin/sh
+if [ "$1" = --version ]; then echo 1.5.27; exit 0; fi
+if [ "$2" != usage ] || [ "$3" != --json ]; then exit 44; fi
+printf '%s\n' '`+sampleAgyUsage+`'
+`)
+	if err := os.Chmod(filepath.Join(bin, "agy"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a.env = []string{"HOME=" + a.home, "PATH=" + bin + ":/bin:/usr/bin"}
+	id := strings.Repeat("a", 32)
+	if err := a.s.Update(context.Background(), func(st *state) error {
+		st.Profiles = append(st.Profiles, profile{Provider: "agy", Name: "google01", ID: id})
+		st.Active["agy"] = "google01"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(a.s.Root, "profiles", id)
+	if err := privateDir(root); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(root, "antigravity-oauth-token"), "fixture")
+
+	if err := a.run(context.Background(), []string{"usage", "--json"}); err != nil {
+		t.Fatal(err)
+	}
+	raw := out.String()
+	if strings.Contains(raw, "\x1b[") {
+		t.Fatalf("usage --json emitted ANSI escapes: %q", raw)
+	}
+	var doc struct {
+		UpdatedAt            string   `json:"updatedAt"`
+		UnsupportedProviders []string `json:"unsupportedProviders"`
+		Accounts             []struct {
+			Provider string `json:"provider"`
+			Name     string `json:"name"`
+			Kind     string `json:"kind"`
+			Active   bool   `json:"active"`
+			Groups   []any  `json:"groups"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatalf("invalid usage json %q: %v", raw, err)
+	}
+	if doc.UpdatedAt == "" || len(doc.Accounts) != 1 || doc.Accounts[0].Name != "google01" || !doc.Accounts[0].Active || len(doc.Accounts[0].Groups) != 2 {
+		t.Fatalf("unexpected usage json: %+v", doc)
+	}
+}
+
+func TestClaudeStatusLineHookAndUsageReport(t *testing.T) {
+	a, out := testApp(t)
+	ctx := context.Background()
+
+	id := strings.Repeat("c", 32)
+	if err := a.s.Update(ctx, func(st *state) error {
+		st.Profiles = append(st.Profiles, profile{Provider: "claude", Name: "work", ID: id})
+		st.Active["claude"] = "work"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(a.s.Root, "profiles", id)
+	if err := privateDir(root); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate Claude Code statusLine stdin update for this managed profile.
+	a.env = []string{
+		"HOME=" + a.home,
+		"AIS_HOME=" + a.s.Root,
+		"CLAUDE_CONFIG_DIR=" + root,
+		"PATH=/bin:/usr/bin",
+	}
+	resetAt := time.Now().UTC().Add(3 * time.Hour).Unix()
+	a.in = strings.NewReader(`{"rate_limits":{"five_hour":{"used_percentage":25,"resets_at":` + int64String(resetAt) + `},"seven_day":{"used_percentage":40,"resets_at":` + int64String(resetAt+36000) + `}}}`)
+	if err := a.run(ctx, []string{"__claude-statusline"}); err != nil {
+		t.Fatalf("__claude-statusline failed: %v", err)
+	}
+	a.env = []string{"HOME=" + a.home, "AIS_HOME=" + a.s.Root, "PATH=/bin:/usr/bin"}
+
+	out.Reset()
+	if err := a.run(ctx, []string{"usage", "--json"}); err != nil {
+		t.Fatalf("usage --json failed: %v", err)
+	}
+	var doc struct {
+		UnsupportedProviders []string `json:"unsupportedProviders"`
+		Accounts             []struct {
+			Provider string `json:"provider"`
+			Name     string `json:"name"`
+			Groups   []struct {
+				Name    string `json:"name"`
+				Buckets []struct {
+					Window            string  `json:"window"`
+					RemainingFraction float64 `json:"remainingFraction"`
+				} `json:"buckets"`
+			} `json:"groups"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatalf("decode usage json: %v (%s)", err, out.String())
+	}
+	for _, u := range doc.UnsupportedProviders {
+		if u == "claude" {
+			t.Fatalf("did not expect claude in unsupportedProviders when account is present: %+v", doc.UnsupportedProviders)
+		}
+	}
+	if len(doc.Accounts) != 1 || doc.Accounts[0].Provider != "claude" || doc.Accounts[0].Name != "work" {
+		t.Fatalf("unexpected accounts: %+v", doc.Accounts)
+	}
+	if len(doc.Accounts[0].Groups) != 1 || len(doc.Accounts[0].Groups[0].Buckets) != 2 || doc.Accounts[0].Groups[0].Buckets[0].RemainingFraction != 0.75 {
+		t.Fatalf("unexpected claude quota buckets: %+v", doc.Accounts[0].Groups)
+	}
+
+	out.Reset()
+	if err := a.run(ctx, []string{"usage"}); err != nil {
+		t.Fatalf("usage failed: %v", err)
+	}
+	txt := out.String()
+	if !strings.Contains(txt, "CLAUDE CODE") || !strings.Contains(txt, "work *") || !strings.Contains(txt, "75.0%") {
+		t.Fatalf("expected CLAUDE CODE section in usage output:\n%s", txt)
+	}
+}
+
+func int64String(v int64) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
