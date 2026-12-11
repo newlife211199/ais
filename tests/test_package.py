@@ -6,11 +6,13 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import zipfile
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = os.environ.get("AIS_VERSION", "0.1.0-rc9")
 ARCHIVE = ROOT / "dist" / f"ais-macos-universal-{VERSION}.tar.gz"
+WIN_ARCHIVE = ROOT / "dist" / f"ais-windows-{VERSION}.zip"
 
 
 class PackageAcceptance(unittest.TestCase):
@@ -65,6 +67,17 @@ class PackageAcceptance(unittest.TestCase):
             self.assertFalse((prefix / "bin/ais").exists())
             self.assertEqual(native.read_bytes(), before)
             self.assertEqual((data / "keep").read_text(), "account data")
+
+    def test_windows_archive_contents(self):
+        subprocess.run(["sh", str(ROOT / "scripts/package.sh")], cwd=ROOT, check=True)
+        self.assertTrue(WIN_ARCHIVE.is_file())
+        win_digest = hashlib.sha256(WIN_ARCHIVE.read_bytes()).hexdigest()
+        self.assertIn(win_digest, (ROOT / "dist/PACKAGE_SHA256SUMS").read_text())
+        with zipfile.ZipFile(WIN_ARCHIVE) as zf:
+            names = set(zf.namelist())
+        prefix = f"ais-windows-{VERSION}/"
+        for name in ("ais-windows-amd64.exe", "ais-windows-arm64.exe", "install.ps1", "uninstall.ps1", "README.txt", "README.md"):
+            self.assertIn(prefix + name, names)
 
 
 if __name__ == "__main__":

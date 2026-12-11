@@ -7,15 +7,13 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Binary) {
+    $ArchBinary = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "ais-windows-arm64.exe" } else { "ais-windows-amd64.exe" }
     $Candidates = @(
         (Join-Path $ScriptDir "ais.exe"),
-        ".\dist\ais.exe"
+        (Join-Path $ScriptDir $ArchBinary),
+        ".\dist\ais.exe",
+        (Join-Path ".\dist" $ArchBinary)
     )
-    if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
-        $Candidates += ".\dist\ais-windows-arm64.exe"
-    } else {
-        $Candidates += ".\dist\ais-windows-amd64.exe"
-    }
     foreach ($candidate in $Candidates) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $Binary = $candidate

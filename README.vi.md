@@ -12,7 +12,7 @@
 
   <p>
     <a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> ·
-    <a href="#demo-cli">Demo CLI</a> · <a href="#ais-desktop-tùy-chọn">AIS Desktop</a> · <a href="#cài-nhanh-trên-macos">Cài đặt</a>
+    <a href="#demo-cli">Demo CLI</a> · <a href="#ais-desktop-tùy-chọn">AIS Desktop</a> · <a href="#cài-đặt">Cài đặt</a>
   </p>
 </div>
 
@@ -59,90 +59,59 @@ Menu tương tác bằng phím mũi tên, kiểm tra hạn mức song song (`ais
 
 AIS Desktop dùng chung `ais/core` với CLI, hỗ trợ Compact Mode (`420 × 480`), Mini Mode (`300 × 195`, Always-on-Top), icon trên thanh menu, đồng bộ real-time với CLI qua `fsnotify`, và cảnh báo hạn mức. Xem thêm [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md) và [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 
-## Cài nhanh trên macOS
+## Cài đặt
 
-Gói Universal chứa một binary chạy trên Apple Silicon và Intel. Không cần Go,
-quyền quản trị hay kết nối mạng khi cài. Tạo gói trên máy build bằng `make package`;
-file phát hành là `dist/ais-macos-universal-0.1.0-rc9.tar.gz`.
+Cần cài đặt độc lập các CLI chính thức (baseline đã kiểm tra: Codex >= 0.172.0, Claude Code >= 2.1.334).
+
+### macOS / Linux (Cài nhanh 1 lệnh)
+
+Cài đặt **AIS CLI**, các shim `codex`/`claude`/`agy` vào `PATH` và **AIS Desktop** (`AIS.app` trên macOS Apple Silicon):
 
 ```sh
-tar -xzf ais-macos-universal-0.1.0-rc9.tar.gz
-cd ais-macos-universal-0.1.0-rc9
-sh install.sh
+curl -fsSL https://raw.githubusercontent.com/newlife211199/ais/main/install.sh | sh
 ```
 
-Script cài lấy binary ngay trong gói, giữ nguyên CLI gốc và dữ liệu tài khoản.
-**Mở Terminal mới** rồi chạy `ais doctor`. Bộ cài tự thêm một dòng có đánh dấu
-vào `~/.zshrc` (hoặc startup file của bash); không cần tự chạy `source`.
-Gỡ bằng `sh uninstall.sh` từ thư mục đã giải nén; script xóa đúng dòng AIS đã
-thêm. Dữ liệu `~/.ais` được giữ lại để tránh ảnh hưởng phiên đang chạy. Gói local
-này chưa được Apple ký hoặc notarize.
+Mở **Terminal mới** và chạy `ais doctor`. *(Tự kiểm tra SHA256 theo checksum phát hành. Đặt `AIS_NO_DESKTOP=1` nếu chỉ muốn cài CLI. Bản release chưa được Apple ký/notarize.)*
 
-## Cài đặt từ source trên macOS / Linux
+### Windows (Cài nhanh 1 lệnh, Thử nghiệm)
 
-Cần CLI chính thức đã được cài độc lập. Baseline đã kiểm tra: Codex >= 0.172.0,
-Claude Code >= 2.1.334. Build cần Go >= 1.25; chạy binary không cần Go.
+Cài đặt **AIS CLI** và shim `codex`/`claude` vào `%LOCALAPPDATA%\ais\bin` và tự động thêm vào User `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/newlife211199/ais/main/install.ps1 | iex
+```
+
+Mở **Terminal mới** và chạy `ais doctor`. *(Bản Windows ở mức thử nghiệm, dùng menu số, yêu cầu CLI gốc dạng `.exe` trên `PATH`; profile `agy` chỉ hỗ trợ trên macOS.)*
+
+<details>
+<summary><strong>Cài thủ công từ file tải về &amp; Build từ source</strong></summary>
+
+**Cài offline từ [GitHub Releases](https://github.com/newlife211199/ais/releases):**
+- **macOS:** Giải nén `ais-macos-universal-0.1.0-rc9.tar.gz`, `cd` vào thư mục vừa giải nén và chạy `sh install.sh`. Với Desktop, giải nén `ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` rồi kéo `AIS.app` vào `/Applications` (xem [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
+- **Windows:** Giải nén `ais-windows-0.1.0-rc9.zip` và chạy `powershell -ExecutionPolicy Bypass -File install.ps1`.
+- **Linux:** Tải `ais-linux-amd64` (hoặc `ais-linux-arm64`) và chạy `sh scripts/install.sh ./ais-linux-amd64`.
+
+**Build từ source (yêu cầu Go >= 1.25, và Node.js >= 20 cho AIS Desktop):**
 
 ```sh
+# CLI (macOS / Linux)
 make build
 sh scripts/install.sh ./dist/ais
+
+# AIS Desktop (macOS / Linux)
+cd desktop/frontend && npm ci && cd ../..
+make desktop-build
 ```
 
-Mở Terminal mới để dùng `ais`. Installer tự cấu hình shell startup, không sửa
-executable gốc hay tài khoản mặc định. Có thể
-đổi thư mục cài bằng `AIS_INSTALL_DIR=/absolute/path`. Nếu đã có alias/function
-trùng tên, kiểm tra `type -a ais codex claude agy`: alias/function có thể chạy trước
-PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
-
-## Cài đặt trên Windows (PowerShell, Thử nghiệm)
-
-Cần cài đặt độc lập các CLI chính thức (`.exe`).
-
-**Cách 1: Dùng bản dựng sẵn (không cần cài Go)**
-
-Tải `ais-windows-amd64.exe` (hoặc `ais-windows-arm64.exe` cho Windows ARM64) từ [GitHub Releases](https://github.com/newlife211199/ais/releases). Nếu đã clone repo, chạy script cài local:
-
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\ais-windows-amd64.exe
-```
-
-Hoặc cài thủ công trong PowerShell mà không cần clone repo (tạo NTFS hardlink shim không cần quyền Administrator và thêm `%LOCALAPPDATA%\ais\bin` lên đầu User `PATH`):
-
-```powershell
-$binDir = "$env:LOCALAPPDATA\ais\bin"
-New-Item -ItemType Directory -Path $binDir -Force | Out-Null
-Copy-Item .\ais-windows-amd64.exe "$binDir\ais.exe" -Force
-foreach ($name in "codex.exe", "claude.exe", "agy.exe") {
-    New-Item -ItemType HardLink -Path "$binDir\$name" -Target "$binDir\ais.exe" -Force | Out-Null
-}
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-[Environment]::SetEnvironmentVariable("Path", "$binDir;$userPath", "User")
-```
-
-**Cách 2: Build & cài từ source trên Windows**
-
-Yêu cầu **Go >= 1.25**:
-
-```powershell
+# CLI (Windows PowerShell)
 go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
 ```
 
-Mở **Terminal mới** và chạy `ais doctor`. Có thể đổi thư mục cài bằng `$env:AIS_INSTALL_DIR = "C:\path\to\ais"`. Dùng `where.exe ais codex claude` để xác nhận `%LOCALAPPDATA%\ais\bin` đứng trước thư mục chứa CLI `.exe` gốc.
+Có thể đổi thư mục cài CLI bằng `AIS_INSTALL_DIR`. Xem chi tiết build Desktop trên Windows tại [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 
-> **Lưu ý trên Windows:** Các shim (`codex.exe`, `claude.exe`) bắt buộc phải là hardlink hoặc symlink tới `ais.exe` (không copy thành file độc lập). Bản Windows đang ở mức thử nghiệm (ACL, console/signals và E2E chưa được chứng nhận; CLI dùng menu số; profile `agy` chỉ hỗ trợ trên macOS).
-
-### Build AIS Desktop trên Windows (Thử nghiệm)
-
-Yêu cầu **Go >= 1.25**, **Node.js >= 20**, trình biên dịch C (MinGW hoặc MSVC) và WebView2 runtime:
-
-```powershell
-cd desktop\frontend; npm ci; npx tsc --noEmit; npm run build; cd ..
-$env:CGO_ENABLED = "1"
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
-```
-
-File kết quả nằm tại `desktop\bin\ais-desktop.exe`. Xem thêm [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md) và [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md).
+</details>
 
 ## Sử dụng
 
@@ -290,9 +259,9 @@ sh scripts/uninstall.sh
 ```powershell
 ais codex default
 ais claude default
-powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File uninstall.ps1
 ```
-*(Nếu cài thủ công không dùng `uninstall.ps1`, hãy xóa `%LOCALAPPDATA%\ais\bin` khỏi User `PATH` và xóa thư mục `%LOCALAPPDATA%\ais`.)*
+*(Chạy trong thư mục `ais-windows-*` đã giải nén, hoặc `scripts\uninstall.ps1` nếu clone repo.)*
 
 Uninstaller tự xóa cấu hình PATH của AIS; mở terminal mới sau khi gỡ.
 Executable và cấu hình native gốc chưa từng bị thay thế nên không cần phục hồi bản

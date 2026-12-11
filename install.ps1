@@ -1,0 +1,97 @@
+# One-command installer for AIS CLI on Windows (PowerShell).
+# Verifies SHA256 checksums against GitHub Release sums before installing.
+$ErrorActionPreference = "Stop"
+
+$Repo = "newlife211199/ais"
+$Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+
+function Resolve-Version {
+    if ($env:AIS_VERSION) {
+        return $env:AIS_VERSION.TrimStart("v")
+    }
+    try {
+        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=1" -Headers @{ "User-Agent" = "ais-installer" }
+        if ($releases -and $releases[0].tag_name) {
+            return $releases[0].tag_name.TrimStart("v")
+        }
+    } catch {}
+    try {
+        $resp = Invoke-WebRequest -Uri "https://github.com/$Repo/releases" -UseBasicParsing
+        if ($resp.Content -match '/releases/tag/(v[^"/?#]+)') {
+            return $Matches[1].TrimStart("v")
+        }
+    } catch {}
+    throw "Could not determine latest release version (set `$env:AIS_VERSION = '0.1.0-rc9' and retry)."
+}
+
+function Assert-Checksum([string]$FilePath, [string]$AssetName, [string]$SumsPath) {
+    $expected = $null
+    foreach ($line in Get-Content -LiteralPath $SumsPath) {
+        if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+            if ($Matches[2].Trim() -eq $AssetName) {
+                $expected = $Matches[1].ToLowerInvariant()
+                break
+            }
+        }
+    }
+    if (-not $expected) {
+        throw "Checksum entry for $AssetName not found in $SumsPath"
+    }
+    $actual = (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($expected -ne $actual) {
+        throw "SHA256 mismatch for $AssetName (expected $expected, got $actual)"
+    }
+}
+
+$Version = Resolve-Version
+$BaseUrl = "https://github.com/$Repo/releases/download/v$Version"
+$RawUrl = "https://raw.githubusercontent.com/$Repo/v$Version"
+
+$TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ais-install-" + [System.Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
+
+Write-Output "Installing AIS v$Version (windows/$Arch)..."
+
+try {
+    $ZipName = "ais-windows-$Version.zip"
+    $PkgSums = Join-Path $TempDir "PACKAGE_SHA256SUMS"
+    $ZipPath = Join-Path $TempDir $ZipName
+    $UsedZip = $false
+
+    try {
+        Invoke-WebRequest -Uri "$BaseUrl/PACKAGE_SHA256SUMS" -OutFile $PkgSums -UseBasicParsing
+        $hasZipEntry = (Get-Content -LiteralPath $PkgSums) | Where-Object { $_ -match [regex]::Escape($ZipName) }
+        if ($hasZipEntry) {
+            Invoke-WebRequest -Uri "$BaseUrl/$ZipName" -OutFile $ZipPath -UseBasicParsing
+            Assert-Checksum $ZipPath $ZipName $PkgSums
+            Expand-Archive -LiteralPath $ZipPath -DestinationPath $TempDir -Force
+            & (Join-Path $TempDir "ais-windows-$Version\install.ps1")
+            $UsedZip = $true
+        }
+    } catch {}
+
+    if (-not $UsedZip) {
+        $ExeName = "ais-windows-$Arch.exe"
+        $SumsPath = Join-Path $TempDir "SHA256SUMS"
+        $ExePath = Join-Path $TempDir $ExeName
+        $ScriptPath = Join-Path $TempDir "install.ps1"
+
+        Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS" -OutFile $SumsPath -UseBasicParsing
+        Invoke-WebRequest -Uri "$BaseUrl/$ExeName" -OutFile $ExePath -UseBasicParsing
+        Assert-Checksum $ExePath $ExeName $SumsPath
+
+        Invoke-WebRequest -Uri "$RawUrl/scripts/install.ps1" -OutFile $ScriptPath -UseBasicParsing
+        & $ScriptPath -Binary $ExePath
+    }
+
+    $LocalAppData = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE "AppData\Local" }
+    $Prefix = if ($env:AIS_INSTALL_DIR) { $env:AIS_INSTALL_DIR } else { Join-Path $LocalAppData "ais" }
+    $BinDir = Join-Path $Prefix "bin"
+    if (($env:Path -split ";") -notcontains $BinDir) {
+        $env:Path = "$BinDir;$env:Path"
+    }
+} finally {
+    if (Test-Path -LiteralPath $TempDir) {
+        Remove-Item -LiteralPath $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

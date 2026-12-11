@@ -75,86 +75,57 @@ See [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md) and [docs/DESKTOP_ARCHITECTUR
 
 ## Installation
 
-### Quick Install on macOS (Universal Package)
+Requires official CLIs installed independently (baseline tested: Codex >= 0.172.0, Claude Code >= 2.1.334).
 
-The Universal archive contains a single binary for Apple Silicon and Intel with no Go, admin privileges, or network access required at install time:
+### macOS / Linux (1-Command Install)
+
+Installs **AIS CLI**, `codex`/`claude`/`agy` PATH shims, and **AIS Desktop** (`AIS.app` on macOS Apple Silicon):
 
 ```sh
-make package
-tar -xzf dist/ais-macos-universal-0.1.0-rc9.tar.gz
-cd ais-macos-universal-0.1.0-rc9
-sh install.sh
+curl -fsSL https://raw.githubusercontent.com/newlife211199/ais/main/install.sh | sh
 ```
 
-Open a **new Terminal** and run `ais doctor`. The installer adds a marked line to `~/.zshrc` (or bash startup file) and never replaces your original CLI binaries or account data. Local packages are not Apple-notarized.
+Open a **new Terminal** and run `ais doctor`. *(Verifies SHA256 against release checksums. Set `AIS_NO_DESKTOP=1` to skip `AIS.app`. Release builds are not Apple-notarized.)*
 
-### Build & Install from Source (macOS / Linux)
+### Windows (1-Command Install, Experimental)
 
-Requires official CLIs installed independently (baseline tested: Codex >= 0.172.0, Claude Code >= 2.1.334) and **Go >= 1.25** to build:
+Installs **AIS CLI** and `codex`/`claude` shims into `%LOCALAPPDATA%\ais\bin` and adds it to User `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/newlife211199/ais/main/install.ps1 | iex
+```
+
+Open a **new terminal** and run `ais doctor`. *(Windows support is experimental and uses the numbered text menu; native `.exe` CLIs are required on `PATH`; managed `agy` profiles require macOS.)*
+
+<details>
+<summary><strong>Manual Archive Install &amp; Build from Source</strong></summary>
+
+**Manual Offline Archive ([GitHub Releases](https://github.com/newlife211199/ais/releases)):**
+- **macOS:** Extract `ais-macos-universal-0.1.0-rc9.tar.gz`, `cd` into it, and run `sh install.sh`. For Desktop, extract `ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` and drag `AIS.app` to `/Applications` (see [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md)).
+- **Windows:** Extract `ais-windows-0.1.0-rc9.zip` and run `powershell -ExecutionPolicy Bypass -File install.ps1`.
+- **Linux:** Download `ais-linux-amd64` (or `ais-linux-arm64`) and run `sh scripts/install.sh ./ais-linux-amd64`.
+
+**Build from Source (requires Go >= 1.25, and Node.js >= 20 for AIS Desktop):**
 
 ```sh
+# CLI (macOS / Linux)
 make build
 sh scripts/install.sh ./dist/ais
-```
 
-Open a new Terminal to use `ais`. You can customize the install directory with `AIS_INSTALL_DIR=/absolute/path`. If you have conflicting shell aliases or functions, inspect `type -a ais codex claude agy`.
-
-### Install on Windows (PowerShell, Experimental)
-
-Requires official CLIs (`.exe`) installed independently.
-
-**Option 1: Prebuilt binary (no Go required)**
-
-Download `ais-windows-amd64.exe` (or `ais-windows-arm64.exe` for ARM64) from [GitHub Releases](https://github.com/newlife211199/ais/releases). If you cloned this repo, run the local installer:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\ais-windows-amd64.exe
-```
-
-Or install manually in PowerShell without cloning the repo (creates NTFS hardlink shims without requiring Administrator privileges and prepends `%LOCALAPPDATA%\ais\bin` to your User `PATH`):
-
-```powershell
-$binDir = "$env:LOCALAPPDATA\ais\bin"
-New-Item -ItemType Directory -Path $binDir -Force | Out-Null
-Copy-Item .\ais-windows-amd64.exe "$binDir\ais.exe" -Force
-foreach ($name in "codex.exe", "claude.exe", "agy.exe") {
-    New-Item -ItemType HardLink -Path "$binDir\$name" -Target "$binDir\ais.exe" -Force | Out-Null
-}
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-[Environment]::SetEnvironmentVariable("Path", "$binDir;$userPath", "User")
-```
-
-**Option 2: Build & Install from Source (Windows)**
-
-Requires **Go >= 1.25**:
-
-```powershell
-go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
-```
-
-Open a **new terminal** and run `ais doctor`. You can customize the install directory with `$env:AIS_INSTALL_DIR = "C:\path\to\ais"`. Verify with `where.exe ais codex claude` that `%LOCALAPPDATA%\ais\bin` appears before your native `.exe` CLI paths.
-
-> **Windows notes:** Shims (`codex.exe`, `claude.exe`) must be hardlinks or symlinks to `ais.exe` (not plain file copies). Windows support is experimental (ACLs, console/signals, and E2E are not runtime-certified; CLI uses the numbered text menu; managed `agy` profiles require macOS).
-
-### Build AIS Desktop
-
-Requires **Go >= 1.25** and **Node.js >= 20** (plus `webkit2gtk-4.1`/`gtk3` on Linux, or MinGW/MSVC + WebView2 runtime on Windows; macOS uses native Cocoa/WebKit):
-
-```sh
+# AIS Desktop (macOS / Linux)
 cd desktop/frontend && npm ci && cd ../..
 make desktop-build
 ```
 
-On Windows PowerShell (experimental, not runtime-tested):
-
 ```powershell
-cd desktop\frontend; npm ci; npx tsc --noEmit; npm run build; cd ..
-$env:CGO_ENABLED = "1"
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
+# CLI (Windows PowerShell)
+go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
 ```
 
-The built app is output to `desktop/bin/AIS.app` (macOS), `desktop/bin/ais-desktop` (Linux), or `desktop\bin\ais-desktop.exe` (Windows). See [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md) and [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md).
+You can customize the CLI install path with `AIS_INSTALL_DIR`. See [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md) for Windows Desktop build steps.
+
+</details>
 
 ---
 
@@ -232,9 +203,9 @@ For full details, see [SECURITY.md](SECURITY.md), [docs/DESIGN.md](docs/DESIGN.m
    ```powershell
    ais codex default
    ais claude default
-   powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+   powershell -ExecutionPolicy Bypass -File uninstall.ps1
    ```
-   *(If you installed manually without `uninstall.ps1`, remove `%LOCALAPPDATA%\ais\bin` from your User `PATH` and delete `%LOCALAPPDATA%\ais`.)*
+   *(Run from the extracted `ais-windows-*` folder, or `scripts\uninstall.ps1` in a cloned repo.)*
 
 2. Open a new terminal. The uninstaller removes only the marked AIS PATH integration and keeps `~/.ais` (`%USERPROFILE%\.ais` on Windows) intact so running sessions are not disrupted.
 3. To completely purge credentials after closing **all** native/AIS sessions, log out via each provider's native CLI at each root (`CODEX_HOME="$HOME/.ais/profiles/<id>" codex logout`, `CLAUDE_CONFIG_DIR="$HOME/.ais/profiles/<id>" claude auth logout` — or `$env:CODEX_HOME = "$env:USERPROFILE\.ais\profiles\<id>"` in PowerShell) before deleting `~/.ais` (`%USERPROFILE%\.ais`).

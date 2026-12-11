@@ -63,6 +63,7 @@ jobs:
           prerelease: ${{ steps.version.outputs.prerelease }}
           files: |
             dist/ais-macos-universal-${{ steps.version.outputs.value }}.tar.gz
+            dist/ais-windows-${{ steps.version.outputs.value }}.zip
             dist/ais-desktop-macos-*-${{ steps.version.outputs.value }}.tar.gz
             dist/ais-darwin-amd64
             dist/ais-darwin-arm64
