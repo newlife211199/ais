@@ -1,10 +1,20 @@
-# AIS — AI Switch
+<div align="center">
+  <img src="desktop/build/appicon.png" alt="AIS Logo" width="88" />
+  <h1>AIS — AI Switch</h1>
+  <p><strong>Chuyển đổi tài khoản & theo dõi hạn mức trực tiếp cho Codex CLI, Claude Code và Antigravity</strong></p>
 
-[![CI](https://github.com/newlife211199/ais/actions/workflows/ci.yml/badge.svg)](https://github.com/newlife211199/ais/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.25%2B-00ADD8.svg)](go.mod)
+  <p>
+    <a href="https://github.com/newlife211199/ais/actions/workflows/ci.yml"><img src="https://github.com/newlife211199/ais/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/newlife211199/ais/releases"><img src="https://img.shields.io/github/v/release/newlife211199/ais?include_prereleases&label=release" alt="Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+    <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.25%2B-00ADD8.svg" alt="Go Version" /></a>
+  </p>
 
-[English](README.md) | [Tiếng Việt](README.vi.md)
+  <p>
+    <a href="README.md">English</a> · <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="#demo-cli">Demo CLI</a> · <a href="#ais-desktop-tùy-chọn">AIS Desktop</a> · <a href="#cài-nhanh-trên-macos">Cài đặt</a>
+  </p>
+</div>
 
 CLI Go nhỏ gọn để chọn tài khoản rồi tiếp tục dùng `codex`, `claude`, `agy` như
 bình thường, đi kèm ứng dụng **AIS Desktop** siêu nhẹ (Wails v3 + Vanilla TypeScript).
@@ -20,11 +30,32 @@ dài hạn còn chờ nghiệm thu. Bằng chứng cụ thể ở
 Xem [kết quả kiểm thử Antigravity 1.5.27](docs/ANTIGRAVITY.md) và các giới hạn
 nghiệm thu live.
 
+## Demo CLI
+
+Menu tương tác bằng phím mũi tên, kiểm tra hạn mức song song (`ais usage`) và chọn nhanh tài khoản còn nhiều quota nhất (`ais codex --best`):
+
+<p align="center">
+  <img src="docs/screenshots/cli-demo.gif" alt="AIS CLI Demo — menu tương tác, bảng quota song song và --best" width="760" />
+</p>
+
 ## AIS Desktop (Tùy chọn)
 
-| Compact Mode (Dark) | Mini Mode (Dark) |
+<p align="center">
+  <img src="docs/screenshots/desktop-tour.gif" alt="AIS Desktop Tour — Compact Dark, Compact Light và Mini Mode" width="760" />
+</p>
+
+<details>
+<summary><strong>Xem ảnh chụp độ phân giải gốc (Dark & Light)</strong></summary>
+
+| Compact Mode (Dark) | Compact Mode (Light) |
 | :---: | :---: |
-| ![AIS Desktop Compact Dark](docs/screenshots/compact-dark.png) | ![AIS Desktop Mini Dark](docs/screenshots/mini-dark.png) |
+| ![AIS Desktop Compact Dark](docs/screenshots/compact-dark.png) | ![AIS Desktop Compact Light](docs/screenshots/compact-light.png) |
+
+| Mini Mode (Dark) | Mini Mode (Light) |
+| :---: | :---: |
+| ![AIS Desktop Mini Dark](docs/screenshots/mini-dark.png) | ![AIS Desktop Mini Light](docs/screenshots/mini-light.png) |
+
+</details>
 
 AIS Desktop dùng chung `ais/core` với CLI, hỗ trợ Compact Mode (`420 × 480`), Mini Mode (`300 × 195`, Always-on-Top), icon trên thanh menu, đồng bộ real-time với CLI qua `fsnotify`, và cảnh báo hạn mức. Xem thêm [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md) và [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md).
 
