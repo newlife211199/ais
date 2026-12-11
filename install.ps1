@@ -1,6 +1,7 @@
 # One-command installer for AIS CLI on Windows (PowerShell).
 # Verifies SHA256 checksums against GitHub Release sums before installing.
 $ErrorActionPreference = "Stop"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $Repo = "newlife211199/ais"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
@@ -80,7 +81,11 @@ try {
         Invoke-WebRequest -Uri "$BaseUrl/$ExeName" -OutFile $ExePath -UseBasicParsing
         Assert-Checksum $ExePath $ExeName $SumsPath
 
-        Invoke-WebRequest -Uri "$RawUrl/scripts/install.ps1" -OutFile $ScriptPath -UseBasicParsing
+        try {
+            Invoke-WebRequest -Uri "$RawUrl/scripts/install.ps1" -OutFile $ScriptPath -UseBasicParsing
+        } catch {
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/$Repo/main/scripts/install.ps1" -OutFile $ScriptPath -UseBasicParsing
+        }
         & $ScriptPath -Binary $ExePath
     }
 

@@ -116,7 +116,8 @@ else
   curl -fsSL "$base_url/$bin_name" -o "$tmp/$bin_name"
   verify_checksum "$tmp/$bin_name" "$bin_name" "$tmp/SHA256SUMS"
   chmod +x "$tmp/$bin_name"
-  curl -fsSL "$raw_url/scripts/install.sh" -o "$tmp/install.sh"
+  curl -fsSL "$raw_url/scripts/install.sh" -o "$tmp/install.sh" 2>/dev/null || \
+    curl -fsSL "https://raw.githubusercontent.com/$REPO/main/scripts/install.sh" -o "$tmp/install.sh"
   sh "$tmp/install.sh" "$tmp/$bin_name"
 fi
 
