@@ -94,6 +94,56 @@ executable gốc hay tài khoản mặc định. Có thể
 trùng tên, kiểm tra `type -a ais codex claude agy`: alias/function có thể chạy trước
 PATH. Gỡ alias theo cấu hình riêng của bạn nếu muốn dùng AIS.
 
+## Cài đặt trên Windows (PowerShell, Thử nghiệm)
+
+Cần cài đặt độc lập các CLI chính thức (`.exe`).
+
+**Cách 1: Dùng bản dựng sẵn (không cần cài Go)**
+
+Tải `ais-windows-amd64.exe` (hoặc `ais-windows-arm64.exe` cho Windows ARM64) từ [GitHub Releases](https://github.com/newlife211199/ais/releases). Nếu đã clone repo, chạy script cài local:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\ais-windows-amd64.exe
+```
+
+Hoặc cài thủ công trong PowerShell mà không cần clone repo (tạo NTFS hardlink shim không cần quyền Administrator và thêm `%LOCALAPPDATA%\ais\bin` lên đầu User `PATH`):
+
+```powershell
+$binDir = "$env:LOCALAPPDATA\ais\bin"
+New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+Copy-Item .\ais-windows-amd64.exe "$binDir\ais.exe" -Force
+foreach ($name in "codex.exe", "claude.exe", "agy.exe") {
+    New-Item -ItemType HardLink -Path "$binDir\$name" -Target "$binDir\ais.exe" -Force | Out-Null
+}
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+[Environment]::SetEnvironmentVariable("Path", "$binDir;$userPath", "User")
+```
+
+**Cách 2: Build & cài từ source trên Windows**
+
+Yêu cầu **Go >= 1.25**:
+
+```powershell
+go build -trimpath -ldflags="-s -w -X ais/internal/ais.Version=0.1.0-rc9" -o dist\ais.exe .\cmd\ais
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 .\dist\ais.exe
+```
+
+Mở **Terminal mới** và chạy `ais doctor`. Có thể đổi thư mục cài bằng `$env:AIS_INSTALL_DIR = "C:\path\to\ais"`. Dùng `where.exe ais codex claude` để xác nhận `%LOCALAPPDATA%\ais\bin` đứng trước thư mục chứa CLI `.exe` gốc.
+
+> **Lưu ý trên Windows:** Các shim (`codex.exe`, `claude.exe`) bắt buộc phải là hardlink hoặc symlink tới `ais.exe` (không copy thành file độc lập). Bản Windows đang ở mức thử nghiệm (ACL, console/signals và E2E chưa được chứng nhận; CLI dùng menu số; profile `agy` chỉ hỗ trợ trên macOS).
+
+### Build AIS Desktop trên Windows (Thử nghiệm)
+
+Yêu cầu **Go >= 1.25**, **Node.js >= 20**, trình biên dịch C (MinGW hoặc MSVC) và WebView2 runtime:
+
+```powershell
+cd desktop\frontend; npm ci; npx tsc --noEmit; npm run build; cd ..
+$env:CGO_ENABLED = "1"
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
+```
+
+File kết quả nằm tại `desktop\bin\ais-desktop.exe`. Xem thêm [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md) và [docs/DESKTOP_GUIDE.md](docs/DESKTOP_GUIDE.md).
+
 ## Sử dụng
 
 ```sh
@@ -228,6 +278,7 @@ function hoặc ứng dụng ở vị trí tùy ý ngoài các đường dẫn t
 
 Trở về tài khoản gốc ngay:
 
+**macOS / Linux:**
 ```sh
 ais codex default
 ais claude default
@@ -235,19 +286,29 @@ ais agy default
 sh scripts/uninstall.sh
 ```
 
-Uninstaller tự xóa dòng AIS trong startup file; mở terminal mới sau khi gỡ.
+**Windows (PowerShell):**
+```powershell
+ais codex default
+ais claude default
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+```
+*(Nếu cài thủ công không dùng `uninstall.ps1`, hãy xóa `%LOCALAPPDATA%\ais\bin` khỏi User `PATH` và xóa thư mục `%LOCALAPPDATA%\ais`.)*
+
+Uninstaller tự xóa cấu hình PATH của AIS; mở terminal mới sau khi gỡ.
 Executable và cấu hình native gốc chưa từng bị thay thế nên không cần phục hồi bản
-backup. Uninstaller giữ `~/.ais` để tránh làm hỏng phiên đang chạy.
+backup. Uninstaller giữ `~/.ais` (`%USERPROFILE%\.ais` trên Windows) để tránh làm hỏng phiên đang chạy.
 
 Để xóa hẳn dữ liệu, **đóng mọi phiên native/AIS trước**, đăng xuất bằng CLI chính
 thức ở từng root rồi mới xóa root đó. Mỗi root có `.ais-profile.json` ghi provider.
-Ví dụ, thay `<id>` bằng ID thật trong `~/.ais/profiles`:
+Ví dụ, thay `<id>` bằng ID thật trong `~/.ais/profiles` (`%USERPROFILE%\.ais\profiles` trên Windows):
 
 ```sh
 # Chạy sau khi gỡ PATH integration hoặc dùng đường dẫn tuyệt đối tới CLI thật.
 CODEX_HOME="$HOME/.ais/profiles/<id>" codex logout
 CLAUDE_CONFIG_DIR="$HOME/.ais/profiles/<id>" claude auth logout
 ```
+
+*(Trên PowerShell Windows, đặt `$env:CODEX_HOME = "$env:USERPROFILE\.ais\profiles\<id>"` hoặc `$env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\.ais\profiles\<id>"` trước khi chạy `codex logout` / `claude auth logout`.)*
 
 Chỉ chạy lệnh tương ứng provider của root. Với Antigravity managed tạo mới, token nằm
 trong file của root AIS: sau khi đóng mọi phiên, xóa root đó để bỏ credential local.

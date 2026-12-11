@@ -41,7 +41,24 @@ make desktop-test
 cd desktop && wails3 generate bindings -ts -d frontend/bindings
 ```
 
+### Windows Build (PowerShell, Experimental)
+
+Requires **Go >= 1.25**, **Node.js >= 20**, a C compiler (`gcc` via MinGW/MSYS2 or MSVC), and the WebView2 runtime:
+
+```powershell
+cd desktop\frontend
+npm ci
+npx tsc --noEmit
+npm run build
+cd ..
+$env:CGO_ENABLED = "1"
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.Version=0.1.0-rc9" -o bin\ais-desktop.exe .
+```
+
 Outputs on macOS:
 - `desktop/bin/ais-desktop` (standalone binary, ~8.4 MiB)
 - `desktop/bin/AIS.app` (macOS app bundle, ~10.0 MiB)
 - `dist/ais-desktop-macos-arm64-0.1.0-rc9.tar.gz` + `dist/DESKTOP_SHA256SUMS`
+
+Output on Windows:
+- `desktop\bin\ais-desktop.exe` (standalone GUI binary)

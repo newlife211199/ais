@@ -11,6 +11,13 @@
 
 > Note: Local builds are ad-hoc signed (`codesign --sign -`). If macOS Gatekeeper prompts on first launch from an extracted archive, right-click `AIS.app` -> Open.
 
+## Installation (Windows / Linux — Build from Source, Experimental)
+
+Prebuilt AIS Desktop archives are currently published for macOS only. On Windows or Linux, build `ais-desktop` from source following [DESKTOP_BUILD.md](DESKTOP_BUILD.md):
+
+- **Windows**: Requires WebView2 Runtime (included on Windows 10/11). Run the built `desktop\bin\ais-desktop.exe` directly; native `.exe` CLIs and `%USERPROFILE%\.ais` state are used directly without modifying original configurations. (Not runtime-tested in this environment; managed Antigravity profiles require macOS.)
+- **Linux**: Requires `webkit2gtk-4.1` and `gtk3`. Run `desktop/bin/ais-desktop`. (Not runtime-tested in this environment.)
+
 ## Usage
 
 ### Compact Mode (420 × 480)
